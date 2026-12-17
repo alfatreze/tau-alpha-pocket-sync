@@ -202,3 +202,16 @@ fn the_diagnostics_core_has_its_own_settings_file() {
         ]
     );
 }
+
+#[test]
+fn cue_sheets_are_counted_and_not_other_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let album = dir.path().join("Assets/tau/common/Disc");
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::write(album.join("disc.flac"), b"x").unwrap();
+    std::fs::write(album.join("disc.cue"), b"x").unwrap();
+    std::fs::write(album.join("OTHER.CUE"), b"x").unwrap();
+    std::fs::write(album.join("._disc.cue"), b"x").unwrap();
+    let r = scan(dir.path(), Limits::default());
+    assert_eq!((r.cue_files, r.other, r.junk), (2, 0, 1));
+}

@@ -19,6 +19,51 @@ pub const INDEX_NAME: &str = "tau-library.tdb";
 const TEMP_NAME: &str = ".tau-library.tdb.tmp";
 const PREVIOUS_NAME: &str = ".tau-library.tdb.prev";
 
+/// What the library on the card says about itself, read from its header (no tau-core parse: this plugin's index
+/// builder writes version 1 only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexInfo {
+    pub version: u16,
+    /// Chapters in the marks section of a version 2 index (0 when there is none).
+    pub chapters: u32,
+}
+
+impl IndexInfo {
+    /// A version 2 index holds cue tracks or chapters. A rebuild by this plugin would write version 1 and remove them.
+    pub fn has_cue_data(&self) -> bool {
+        self.version >= 2
+    }
+}
+
+const TDB_MAGIC: u32 = 0x4249_4C54; // "TLIB", little-endian
+
+/// Reads the version (and the chapter count of a version 2 index) from `tau-library.tdb`; `None` when there is no
+/// readable library there.
+pub fn index_info(root: &Path) -> Option<IndexInfo> {
+    let b = fs::read(root.join(INDEX_NAME)).ok()?;
+    let u16_at = |o: usize| b.get(o..o + 2).map(|x| u16::from_le_bytes([x[0], x[1]]));
+    let u32_at = |o: usize| {
+        b.get(o..o + 4)
+            .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+    };
+    if u32_at(0)? != TDB_MAGIC {
+        return None;
+    }
+    let version = u16_at(4)?;
+    let mut chapters = 0;
+    if version >= 2 {
+        let ext = u32_at(120)? as usize;
+        if ext != 0 && b.get(ext..ext + 4) == Some(b"TMRK") {
+            chapters = u32_at(ext + 12).unwrap_or(0);
+        }
+    }
+    Some(IndexInfo { version, chapters })
+}
+
+/// The refusal shown when a rebuild would remove cue or chapter data.
+pub const CUE_BLOCKED: &str = "This library has cue or chapter data, which this version of the plugin cannot write. \
+Rebuilding would remove it, so nothing was written.";
+
 /// What a rebuild would do, read-only.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
@@ -38,6 +83,15 @@ pub struct Plan {
     /// The library on the card is exactly what a rebuild would write now (index and name sidecar), so nothing needs
     /// writing for the library itself.
     pub up_to_date: bool,
+    /// The library on the card is version 2 (cue tracks or chapters): this plugin must not rebuild it.
+    pub cue_index: Option<IndexInfo>,
+}
+
+impl Plan {
+    /// A rebuild would remove cue or chapter data, so it is refused.
+    pub fn blocked(&self) -> bool {
+        self.cue_index.is_some_and(|i| i.has_cue_data())
+    }
 }
 
 /// What a rebuild did.
@@ -195,6 +249,7 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
             .map(|w| w.message.clone())
             .collect(),
         current_tracks: current_tracks(&root),
+        cue_index: index_info(&root).filter(IndexInfo::has_cue_data),
     })
 }
 
@@ -202,6 +257,9 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
 /// parsed and swapped in; a failure before the swap leaves it as it was.
 pub fn run(card: &Path) -> Result<Done, Error> {
     let root = media_root(card)?;
+    if index_info(&root).is_some_and(|i| i.has_cue_data()) {
+        return Err(Error::Failed(CUE_BLOCKED.into()));
+    }
     let s = select(&root)?;
     if s.entries.is_empty() {
         return Err(Error::Failed(
@@ -282,6 +340,14 @@ pub const GENERATED: [&str; 3] = [INDEX_NAME, JSON_NAME, BIN_NAME];
 pub fn plan_lines(p: &Plan, skip_names: bool) -> Vec<String> {
     use crate::report::plural;
     let mut o = Vec::new();
+    if let Some(i) = p.cue_index.filter(IndexInfo::has_cue_data) {
+        o.push(format!(
+            "! Library has cue data (index v{}, {}): rebuild is off, use Tau Omega",
+            i.version,
+            crate::report::plural(u64::from(i.chapters), "chapter", "chapters")
+        ));
+        return o;
+    }
     if p.up_to_date {
         o.push("Library   up to date".into());
     } else {

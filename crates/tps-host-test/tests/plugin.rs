@@ -283,6 +283,7 @@ fn music(card: &Path) {
 
 const INDEX: &str = "Assets/tau/common/tau-library.tdb";
 const REBUILD: &str = "Rebuild the library (shows the plan first)";
+const CHECK: &str = "Check the card (read only)";
 
 #[test]
 fn rebuild_shows_a_plan_and_writes_nothing_until_confirmed() {
@@ -442,4 +443,43 @@ fn skipping_leaves_the_file_alone() {
     assert!(card.join("Łódź.mp3").is_file());
     assert!(fs::read(run._card.path().join(INDEX)).is_ok());
     assert!(run.log.lock().unwrap().contains("Library   3 tracks"));
+}
+
+/// A card whose library is version 2 (cue tracks or chapters), built as the Tau-Alpha tools would write it.
+fn cue_card(card: &Path) {
+    music(card);
+    tps_core::rebuild::run(card).unwrap();
+    let path = card.join(INDEX);
+    let mut b = fs::read(&path).unwrap();
+    b[4..6].copy_from_slice(&2u16.to_le_bytes());
+    fs::write(&path, b).unwrap();
+    touch(card, "Assets/tau/common/Album One/album.cue");
+}
+
+#[test]
+fn check_shows_cue_data_and_says_rebuild_is_off() {
+    let mut run = load(cue_card);
+    answer(&mut run, CHECK);
+    let log = run.log.lock().unwrap().clone();
+    assert!(log.contains("Library   there (v2, 0 chapters)"), "{log}");
+    assert!(log.contains("Cue       1 sheet"), "{log}");
+    assert!(log.contains("Rebuild is off"), "{log}");
+}
+
+#[test]
+fn rebuild_refuses_to_replace_a_cue_library_and_writes_nothing() {
+    let mut run = load(cue_card);
+    let before = walk(run._card.path());
+    let index = fs::read(run._card.path().join(INDEX)).unwrap();
+    let out = answer(&mut run, REBUILD);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(v["Choice"]["name"], "main", "no confirmation is offered");
+    let log = run.log.lock().unwrap().clone();
+    assert!(log.contains("Nothing will be written"), "{log}");
+    // Even a confirmation sent anyway (a stale host) writes nothing.
+    answer_to(&mut run, "confirm", "Write now");
+    let log = run.log.lock().unwrap().clone();
+    assert!(log.contains("nothing was written"), "{log}");
+    assert_eq!(walk(run._card.path()), before);
+    assert_eq!(fs::read(run._card.path().join(INDEX)).unwrap(), index);
 }

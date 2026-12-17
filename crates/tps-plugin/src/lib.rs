@@ -137,7 +137,7 @@ fn rebuild_plan() -> PluginMessage {
             if p.library.tracks == 0 {
                 say("No MP3 or FLAC to list.");
                 menu("Anything else?")
-            } else if p.nothing_to_do() {
+            } else if p.blocked() || p.nothing_to_do() {
                 menu("Anything else?")
             } else {
                 confirm_menu(p.renames.as_ref().map_or(0, |n| n.files.len()))

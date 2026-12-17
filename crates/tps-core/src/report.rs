@@ -39,8 +39,16 @@ pub fn render(r: &Report) -> String {
             plural(r.albums, "album", "albums")
         ));
         let mut fix = false;
+        let cue_index = r.index_info.filter(|i| i.has_cue_data());
         match r.index_bytes {
-            Some(_) => card.push("Library   there".into()),
+            Some(_) => card.push(match cue_index {
+                Some(i) => format!(
+                    "Library   there (v{}, {})",
+                    i.version,
+                    plural(u64::from(i.chapters), "chapter", "chapters")
+                ),
+                None => "Library   there".into(),
+            }),
             None => {
                 card.push("Library   missing".into());
                 todo.push("! No library: TAU shows nothing".into());
@@ -58,6 +66,25 @@ pub fn render(r: &Report) -> String {
                 ));
                 fix = true;
             }
+        }
+        if r.cue_files > 0 {
+            card.push(format!(
+                "Cue       {}",
+                plural(r.cue_files, "sheet", "sheets")
+            ));
+            if cue_index.is_none() && r.index_bytes.is_some() {
+                todo.push(
+                    "! cue sheets are not in the library: TAU plays those files as single tracks"
+                        .into(),
+                );
+                todo.push("  -> a library made by Tau Omega with cue support lists them".into());
+            }
+        }
+        if cue_index.is_some() {
+            todo.push(
+                "! Rebuild is off while the library has cue data (it would remove it); Tau Omega rebuilds it".into(),
+            );
+            fix = false;
         }
         if fix {
             todo.push("  -> Rebuild the library".into());
@@ -196,5 +223,51 @@ mod tests {
             "{t}"
         );
         assert!(t.contains("ALL GOOD"), "{t}");
+    }
+
+    fn cue_card(index: Option<crate::rebuild::IndexInfo>, sheets: u64) -> String {
+        render(&Report {
+            tau_version: Some("0.8.0".into()),
+            media_root_found: true,
+            flac: 2,
+            albums: 1,
+            albums_with_cover: 1,
+            index_bytes: Some(1),
+            index_info: index,
+            cue_files: sheets,
+            ..Report::default()
+        })
+    }
+
+    #[test]
+    fn a_version_2_library_is_shown_and_rebuild_is_not_offered() {
+        let t = cue_card(
+            Some(crate::rebuild::IndexInfo {
+                version: 2,
+                chapters: 24,
+            }),
+            3,
+        );
+        assert!(t.contains("Library   there (v2, 24 chapters)"), "{t}");
+        assert!(t.contains("Cue       3 sheets"), "{t}");
+        assert!(
+            t.contains("Rebuild is off while the library has cue data"),
+            "{t}"
+        );
+        assert!(!t.contains("-> Rebuild the library"), "{t}");
+        assert!(!t.contains("not in the library"), "{t}");
+    }
+
+    #[test]
+    fn cue_sheets_with_a_version_1_library_say_they_play_as_single_tracks() {
+        let t = cue_card(
+            Some(crate::rebuild::IndexInfo {
+                version: 1,
+                chapters: 0,
+            }),
+            1,
+        );
+        assert!(t.contains("Cue       1 sheet\n"), "{t}");
+        assert!(t.contains("cue sheets are not in the library"), "{t}");
     }
 }

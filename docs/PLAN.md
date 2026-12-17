@@ -12,6 +12,8 @@ A plugin is a WebAssembly module (`wasm32-wasip1`, [Extism](https://extism.org))
 4. **Small extras** (each read-only or asks first): library check (missing files, files not in the index, stale sidecar), card-safe names only where the Pocket cannot open a name, a junk sweep for `._*` and `.DS_Store`.
 5. **Optional: add music from the plugin's folder** (`host/`): copy additively, skip what is already there, then rebuild. Because of the sandbox it means copying twice; copying with the file manager and then rebuilding is usually faster.
 
+6. **Cue sheets and chapters (TAU 0.8, index version 2).** Done: Check reports them and Rebuild never downgrades a version 2 library. Open: writing them. Needs Tau Omega's `tau-core` to build version 2 (marks, chapters, cue parser; spec `MEDIA_LIBRARY_0.4_SPEC.md` section 17 in Tau-Alpha); then bump the `tau-core` tag in `Cargo.toml`, drop the refusal, and compare the output with `tau_library.py` on the 15 `CUE ...` test albums.
+
 ## Not planned
 Converting or re-encoding audio (needs external tools that cannot run in a plugin): files TAU cannot play are listed and left alone, and the plugin points to Tau Omega, which converts them.
 

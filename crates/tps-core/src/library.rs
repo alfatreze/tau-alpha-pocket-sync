@@ -32,6 +32,11 @@ impl Plan {
     pub fn nothing_to_do(&self) -> bool {
         self.library.up_to_date && self.covers.to_make.is_empty() && self.renames.is_none()
     }
+
+    /// The card's library holds cue tracks or chapters, which this plugin cannot write: nothing may be written.
+    pub fn blocked(&self) -> bool {
+        self.library.blocked()
+    }
 }
 
 /// Reads the tags, the folders and the names and says what would be written. Writes nothing.
@@ -52,6 +57,9 @@ pub fn run(
     progress: &mut dyn FnMut(usize, usize),
     rename_backup: Option<&Path>,
 ) -> Result<Done, Error> {
+    if rebuild::plan(card)?.blocked() {
+        return Err(Error::Failed(rebuild::CUE_BLOCKED.into()));
+    }
     let mut renamed = 0;
     if let Some(backup) = rename_backup
         && let Some(np) = names::plan(card)?
@@ -84,6 +92,14 @@ pub fn run(
 
 /// The plan as short lines under one heading.
 pub fn render_plan(p: &Plan) -> String {
+    if p.blocked() {
+        let mut o = format!("{}\n", header("PLAN"));
+        for l in rebuild::plan_lines(&p.library, false) {
+            o.push_str(&format!("  {l}\n"));
+        }
+        o.push_str("  Nothing will be written.\n");
+        return o;
+    }
     if p.nothing_to_do() {
         return format!("{}\n  Nothing to do.\n", header("ALL GOOD"));
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Cue-safe.** TAU 0.8 plays cue sheets as separate tracks and ID3 chapters as marks, which needs library index version 2. This plugin writes version 1 only, so a Rebuild on such a card would have silently removed the cue tracks and chapters. Now **Check** shows a version 2 library (`Library there (v2, 24 chapters)`) and the cue sheets it finds (`Cue 3 sheets`), and says when `.cue` sheets are not in the library. **Rebuild refuses** to replace a version 2 library: it shows the plan with a `!` line, offers no confirmation, and writes nothing (not the covers either); Tau Omega rebuilds such a card. Read only, nothing written, music and `.cue` files untouched.
+- **Not yet:** writing cue tracks and chapters from the plugin. The index comes from Tau Omega's `tau-core`, which has to learn version 2 first; the plugin follows when `tau-core` does (pin bump).
+
 ## 0.4.0
 - **Check now looks at TAU's meter-settings file** (TAU 0.7.5 and later keeps every meter's own settings in `Saves/tau/alfatreze.TAU/tau-meter-settings.bin`, and the Pocket makes and writes it by itself). A missing file is normal and says nothing. A good one adds a line, `Settings  meter settings file ok`. **A file of any other size than 8,192 bytes is flagged** (`! settings file is 8191 bytes, not 8192: TAU will not start`, with the file to delete): the Pocket refuses such a file with "Error in framework file id [11] size bad" and returns to the core list, and until it is deleted TAU cannot start. A file from a newer TAU is noted as ignored. TAU Diagnostics' own file is checked the same way and named only when something is wrong. Still read only: the plugin never writes, moves or deletes it.
 - No change to the library, names or covers, and none is needed for TAU 0.7.5 (the library format is the same).

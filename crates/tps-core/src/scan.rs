@@ -137,6 +137,10 @@ pub struct Report {
     pub albums_missing_cover: Vec<String>,
     /// Size in bytes of `tau-library.tdb`, if present.
     pub index_bytes: Option<u64>,
+    /// What the library header says (version, chapters), when the index is readable.
+    pub index_info: Option<crate::rebuild::IndexInfo>,
+    /// `.cue` sheets under the music folder (TAU 0.8 plays them as separate tracks; they are never touched).
+    pub cue_files: u64,
     pub names_sidecar: bool,
     /// The scan stopped at a limit; the counts are lower bounds.
     pub truncated: bool,
@@ -222,6 +226,7 @@ pub fn scan(card: &Path, limits: Limits) -> Report {
         .ok()
         .filter(|m| m.is_file())
         .map(|m| m.len());
+    r.index_info = crate::rebuild::index_info(&root);
     r.names_sidecar = root.join("tau-names.json").is_file() && root.join("tau-names.bin").is_file();
 
     let mut entries = 0usize;
@@ -267,6 +272,13 @@ pub fn scan(card: &Path, limits: Limits) -> Report {
                 } else {
                     subdirs.push((it.path(), rel, depth + 1));
                 }
+                continue;
+            }
+            if rel.len() > 4
+                && rel[rel.len() - 4..].eq_ignore_ascii_case(".cue")
+                && !name.starts_with("._")
+            {
+                r.cue_files += 1;
                 continue;
             }
             match classify(&rel) {
