@@ -77,14 +77,8 @@ pub fn render(r: &Report) -> String {
                     "! cue sheets are not in the library: TAU plays those files as single tracks"
                         .into(),
                 );
-                todo.push("  -> a library made by Tau Omega with cue support lists them".into());
+                fix = true;
             }
-        }
-        if cue_index.is_some() {
-            todo.push(
-                "! Rebuild is off while the library has cue data (it would remove it); Tau Omega rebuilds it".into(),
-            );
-            fix = false;
         }
         if fix {
             todo.push("  -> Rebuild the library".into());
@@ -240,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_2_library_is_shown_and_rebuild_is_not_offered() {
+    fn a_version_2_library_is_shown_with_its_cue_sheets() {
         let t = cue_card(
             Some(crate::rebuild::IndexInfo {
                 version: 2,
@@ -250,11 +244,7 @@ mod tests {
         );
         assert!(t.contains("Library   there (v2, 24 chapters)"), "{t}");
         assert!(t.contains("Cue       3 sheets"), "{t}");
-        assert!(
-            t.contains("Rebuild is off while the library has cue data"),
-            "{t}"
-        );
-        assert!(!t.contains("-> Rebuild the library"), "{t}");
+        assert!(!t.contains("Rebuild is off"), "{t}");
         assert!(!t.contains("not in the library"), "{t}");
     }
 
@@ -269,5 +259,6 @@ mod tests {
         );
         assert!(t.contains("Cue       1 sheet\n"), "{t}");
         assert!(t.contains("cue sheets are not in the library"), "{t}");
+        assert!(t.contains("-> Rebuild the library"), "{t}");
     }
 }

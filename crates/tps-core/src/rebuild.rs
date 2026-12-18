@@ -10,8 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use tau_core::compat::{CardIndexCapability, blockers_text, card_index_capability};
 use tau_core::name_sidecar::{BIN_NAME, JSON_NAME};
-use tau_core::{card_name, name_sidecar, parse, root_prefix, scan_dir, verify};
+use tau_core::{card_name, name_sidecar, parse, root_prefix, scan_dir, scan_dir_plain, verify};
 
 use crate::scan::MEDIA_ROOT;
 
@@ -19,8 +20,7 @@ pub const INDEX_NAME: &str = "tau-library.tdb";
 const TEMP_NAME: &str = ".tau-library.tdb.tmp";
 const PREVIOUS_NAME: &str = ".tau-library.tdb.prev";
 
-/// What the library on the card says about itself, read from its header (no tau-core parse: this plugin's index
-/// builder writes version 1 only).
+/// What the library on the card says about itself, read from its header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct IndexInfo {
     pub version: u16,
@@ -29,7 +29,7 @@ pub struct IndexInfo {
 }
 
 impl IndexInfo {
-    /// A version 2 index holds cue tracks or chapters. A rebuild by this plugin would write version 1 and remove them.
+    /// A version 2 index holds cue tracks or chapters.
     pub fn has_cue_data(&self) -> bool {
         self.version >= 2
     }
@@ -60,9 +60,14 @@ pub fn index_info(root: &Path) -> Option<IndexInfo> {
     Some(IndexInfo { version, chapters })
 }
 
-/// The refusal shown when a rebuild would remove cue or chapter data.
-pub const CUE_BLOCKED: &str = "This library has cue or chapter data, which this version of the plugin cannot write. \
-Rebuilding would remove it, so nothing was written.";
+/// The refusal shown when a rebuild would replace a library with cue or chapter data by a plain one: a Tau core on the
+/// card reads index version 1 only, so the index this plugin (like Tau Omega) writes for the card is a plain one.
+pub fn cue_blocked(blockers: &str) -> String {
+    format!(
+        "This library has cue or chapter data, but {blockers} read the older index only, so a rebuild would remove it. \
+Nothing was written. Update those cores, or use Tau Omega's \"write the cue index anyway\" test option."
+    )
+}
 
 /// What a rebuild would do, read-only.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -83,14 +88,18 @@ pub struct Plan {
     /// The library on the card is exactly what a rebuild would write now (index and name sidecar), so nothing needs
     /// writing for the library itself.
     pub up_to_date: bool,
-    /// The library on the card is version 2 (cue tracks or chapters): this plugin must not rebuild it.
+    /// The library on the card is version 2 (cue tracks or chapters).
     pub cue_index: Option<IndexInfo>,
+    /// A rebuild writes a version 2 index (cue sheets and chapters listed): every Tau core on the card reads it, or none can be told.
+    pub writes_v2: bool,
+    /// Tau cores on the card that read the older index only (text, e.g. "alfatreze.TAU 0.7.5"); then the rebuilt index is a plain one.
+    pub v1_cores: String,
 }
 
 impl Plan {
-    /// A rebuild would remove cue or chapter data, so it is refused.
+    /// A rebuild would replace a library that has cue or chapter data by a plain one (a core on the card reads the older index only), so it is refused.
     pub fn blocked(&self) -> bool {
-        self.cue_index.is_some_and(|i| i.has_cue_data())
+        self.cue_index.is_some_and(|i| i.has_cue_data()) && !self.writes_v2
     }
 }
 
@@ -138,6 +147,7 @@ fn media_root(card: &Path) -> Result<PathBuf, Error> {
 /// The tracks that go into the index, with the files left out.
 struct Selection {
     scan: tau_core::Scan,
+    cap: CardIndexCapability,
     entries: Vec<tau_core::Entry>,
     playlists: Vec<tau_core::Playlist>,
     prefix: String,
@@ -147,7 +157,13 @@ struct Selection {
 
 fn select(root: &Path) -> Result<Selection, Error> {
     let prefix = root_prefix(root).map_err(fail)?;
-    let scan = scan_dir(root, true).map_err(fail)?;
+    let cap = card_index_capability(root);
+    let scan = if cap.writes_v2() {
+        scan_dir(root, true)
+    } else {
+        scan_dir_plain(root, true)
+    }
+    .map_err(fail)?;
     let (mut entries, mut unreachable, mut too_long) = (Vec::new(), Vec::new(), Vec::new());
     for e in &scan.entries {
         if !card_name::reachable(&e.rel) {
@@ -178,6 +194,7 @@ fn select(root: &Path) -> Result<Selection, Error> {
         .collect();
     Ok(Selection {
         scan,
+        cap,
         entries,
         playlists,
         prefix,
@@ -220,6 +237,16 @@ fn is_current(root: &Path, s: &Selection) -> bool {
 }
 
 /// Reads the tags and says what a rebuild would do. Writes nothing.
+/// The Tau cores that read the older index only, in words ("alfatreze.TAU 0.7.5"); empty when none.
+fn v1_cores_text(cap: &CardIndexCapability) -> String {
+    match cap {
+        CardIndexCapability::V1Only { blockers } | CardIndexCapability::Forced { blockers } => {
+            blockers_text(blockers)
+        }
+        CardIndexCapability::V2 => String::new(),
+    }
+}
+
 pub fn plan(card: &Path) -> Result<Plan, Error> {
     let root = media_root(card)?;
     let s = select(&root)?;
@@ -250,6 +277,8 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
             .collect(),
         current_tracks: current_tracks(&root),
         cue_index: index_info(&root).filter(IndexInfo::has_cue_data),
+        writes_v2: s.cap.writes_v2(),
+        v1_cores: v1_cores_text(&s.cap),
     })
 }
 
@@ -257,10 +286,10 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
 /// parsed and swapped in; a failure before the swap leaves it as it was.
 pub fn run(card: &Path) -> Result<Done, Error> {
     let root = media_root(card)?;
-    if index_info(&root).is_some_and(|i| i.has_cue_data()) {
-        return Err(Error::Failed(CUE_BLOCKED.into()));
-    }
     let s = select(&root)?;
+    if index_info(&root).is_some_and(|i| i.has_cue_data()) && !s.cap.writes_v2() {
+        return Err(Error::Failed(cue_blocked(&v1_cores_text(&s.cap))));
+    }
     if s.entries.is_empty() {
         return Err(Error::Failed(
             "No playable track (MP3 or FLAC) was found, so nothing was written.".into(),
@@ -340,11 +369,10 @@ pub const GENERATED: [&str; 3] = [INDEX_NAME, JSON_NAME, BIN_NAME];
 pub fn plan_lines(p: &Plan, skip_names: bool) -> Vec<String> {
     use crate::report::plural;
     let mut o = Vec::new();
-    if let Some(i) = p.cue_index.filter(IndexInfo::has_cue_data) {
+    if p.blocked() {
         o.push(format!(
-            "! Library has cue data (index v{}, {}): rebuild is off, use Tau Omega",
-            i.version,
-            crate::report::plural(u64::from(i.chapters), "chapter", "chapters")
+            "! Library has cue data (index v2), but {} read the older index: rebuild is off",
+            p.v1_cores
         ));
         return o;
     }
@@ -359,6 +387,14 @@ pub fn plan_lines(p: &Plan, skip_names: bool) -> Vec<String> {
             "Library   {now} -> {}, {}",
             plural(p.tracks as u64, "track", "tracks"),
             plural(p.albums as u64, "album", "albums")
+        ));
+    }
+    if p.writes_v2 && !p.up_to_date {
+        o.push("Index     version 2 (cue sheets and chapters listed)".into());
+    } else if !p.v1_cores.is_empty() && !p.up_to_date {
+        o.push(format!(
+            "Index     plain: {} read the older index only (cue sheets stay plain files)",
+            p.v1_cores
         ));
     }
     if !skip_names && !p.unreachable.is_empty() {

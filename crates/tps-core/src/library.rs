@@ -57,8 +57,9 @@ pub fn run(
     progress: &mut dyn FnMut(usize, usize),
     rename_backup: Option<&Path>,
 ) -> Result<Done, Error> {
-    if rebuild::plan(card)?.blocked() {
-        return Err(Error::Failed(rebuild::CUE_BLOCKED.into()));
+    let first = rebuild::plan(card)?;
+    if first.blocked() {
+        return Err(Error::Failed(rebuild::cue_blocked(&first.v1_cores)));
     }
     let mut renamed = 0;
     if let Some(backup) = rename_backup

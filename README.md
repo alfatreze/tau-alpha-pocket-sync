@@ -14,7 +14,7 @@ A small plugin for [Pocket Sync](https://github.com/neil-morrison44/pocket-sync)
 * TAU's meter-settings file (`Saves/tau/alfatreze.TAU/tau-meter-settings.bin`, TAU 0.7.5 and later): fine, or flagged when its size is wrong (the Pocket refuses it and TAU will not start until it is deleted);
 * which albums have no cover sidecar (`tau-art/cover_128.pal256.timg`; without one TAU decodes the embedded JPEG, which takes seconds per track);
 * files TAU cannot play (m4a, ogg, opus, wav, ...): listed and left alone;
-* cue sheets (`.cue`) and a version 2 library (cue tracks and chapters, TAU 0.8): shown, and **Rebuild is refused on such a card** (this plugin writes version 1 only and would remove them; Tau Omega rebuilds it);
+* cue sheets (`.cue`) and a version 2 library (cue tracks and chapters, TAU 0.8): shown. **Rebuild lists them** (as Tau Omega does) when every Tau core on the card reads index version 2; with a core that reads version 1 only (stable 0.7.5 or older) the rebuilt index is plain, and a rebuild never replaces an existing version 2 library by a plain one (it refuses and names the core);
 * macOS stubs (`._*`, `.DS_Store`).
 
 ## What "Rebuild the library" does

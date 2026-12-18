@@ -445,9 +445,58 @@ fn skipping_leaves_the_file_alone() {
     assert!(run.log.lock().unwrap().contains("Library   3 tracks"));
 }
 
-/// A card whose library is version 2 (cue tracks or chapters), built as the Tau-Alpha tools would write it.
+/// A Tau core on the card the way Tau Omega's own tests mock one: a core folder with a library slot, and its ROM with the version stamp.
+fn tau_core(card: &Path, version: &str, marker_reads: Option<u64>) {
+    let core = card.join("Cores/alfatreze.TAU");
+    fs::create_dir_all(&core).unwrap();
+    fs::create_dir_all(card.join("Assets/tau/alfatreze.TAU")).unwrap();
+    fs::write(
+        core.join("core.json"),
+        format!(r#"{{"core":{{"metadata":{{"author":"alfatreze","shortname":"TAU","version":"{version}","platform_ids":["tau"]}}}}}}"#),
+    )
+    .unwrap();
+    fs::write(
+        core.join("data.json"),
+        r#"{"data":{"data_slots":[{"id":5,"filename":"tau-library.tdb","parameters":"0x1000000"}]}}"#,
+    )
+    .unwrap();
+    let mut rom = vec![0u8; 64];
+    rom.extend_from_slice(format!("TAUVER:{version}+abc1234").as_bytes());
+    rom.resize(rom.len() + 48, 0);
+    fs::write(card.join("Assets/tau/alfatreze.TAU/tau.rom"), rom).unwrap();
+    if let Some(n) = marker_reads {
+        fs::write(
+            core.join("tau-compat.json"),
+            format!(r#"{{"schema":2,"packages":[{{"layout":[{{"path":"Assets/tau/common/tau-library.tdb","role":"generated","format":{{"name":"tau-library","version":{n}}}}}]}}]}}"#),
+        )
+        .unwrap();
+    }
+}
+
+/// A FLAC album of one file with a two-track cue sheet (a stream header only: enough for the tag reader).
+fn cue_album(card: &Path) {
+    let mut info = vec![0u8; 34];
+    let packed: u64 = (44_100u64 << 44) | (1u64 << 41) | (15u64 << 36) | (44_100u64 * 240);
+    info[10..18].copy_from_slice(&packed.to_be_bytes());
+    let mut f = b"fLaC".to_vec();
+    f.push(0x80);
+    f.extend_from_slice(&34u32.to_be_bytes()[1..]);
+    f.extend_from_slice(&info);
+    f.extend_from_slice(&[0xff, 0xf8, 0, 0]);
+    let dir = card.join("Assets/tau/common/Cue Album");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("Album.flac"), f).unwrap();
+    fs::write(
+        dir.join("Album.cue"),
+        "FILE \"Album.flac\" WAVE\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n  TRACK 02 AUDIO\r\n    INDEX 01 01:00:00\r\n",
+    )
+    .unwrap();
+}
+
+/// A card whose library is version 2 (cue tracks or chapters) while a stable 0.7.5 core, which reads version 1 only, is installed.
 fn cue_card(card: &Path) {
     music(card);
+    tau_core(card, "0.7.5", None);
     tps_core::rebuild::run(card).unwrap();
     let path = card.join(INDEX);
     let mut b = fs::read(&path).unwrap();
@@ -456,18 +505,32 @@ fn cue_card(card: &Path) {
     touch(card, "Assets/tau/common/Album One/album.cue");
 }
 
+fn index_version_and_tracks(card: &Path) -> (u16, u16) {
+    let version = tps_core::rebuild::index_info(&card.join("Assets/tau/common"))
+        .unwrap()
+        .version;
+    let tracks = tps_core::rebuild::plan(card)
+        .unwrap()
+        .current_tracks
+        .unwrap();
+    (version, tracks)
+}
+
 #[test]
-fn check_shows_cue_data_and_says_rebuild_is_off() {
-    let mut run = load(cue_card);
+fn check_shows_cue_data_and_offers_the_rebuild() {
+    let mut run = load(|c| {
+        cue_card(c);
+        tau_core(c, "0.8.0", None);
+    });
     answer(&mut run, CHECK);
     let log = run.log.lock().unwrap().clone();
     assert!(log.contains("Library   there (v2, 0 chapters)"), "{log}");
     assert!(log.contains("Cue       1 sheet"), "{log}");
-    assert!(log.contains("Rebuild is off"), "{log}");
+    assert!(!log.contains("Rebuild is off"), "{log}");
 }
 
 #[test]
-fn rebuild_refuses_to_replace_a_cue_library_and_writes_nothing() {
+fn rebuild_refuses_to_replace_a_cue_library_while_a_core_reads_version_1_only() {
     let mut run = load(cue_card);
     let before = walk(run._card.path());
     let index = fs::read(run._card.path().join(INDEX)).unwrap();
@@ -476,10 +539,46 @@ fn rebuild_refuses_to_replace_a_cue_library_and_writes_nothing() {
     assert_eq!(v["Choice"]["name"], "main", "no confirmation is offered");
     let log = run.log.lock().unwrap().clone();
     assert!(log.contains("Nothing will be written"), "{log}");
+    assert!(
+        log.contains("alfatreze.TAU"),
+        "the core that blocks it is named: {log}"
+    );
     // Even a confirmation sent anyway (a stale host) writes nothing.
     answer_to(&mut run, "confirm", "Write now");
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("nothing was written"), "{log}");
+    assert!(log.contains("Nothing was written"), "{log}");
     assert_eq!(walk(run._card.path()), before);
     assert_eq!(fs::read(run._card.path().join(INDEX)).unwrap(), index);
+}
+
+#[test]
+fn rebuild_writes_the_cue_index_when_every_core_reads_it() {
+    let mut run = load(|c| {
+        music(c);
+        cue_album(c);
+        tau_core(c, "0.8.0-dev.1", Some(2));
+    });
+    answer(&mut run, REBUILD);
+    let plan = run.log.lock().unwrap().clone();
+    assert!(plan.contains("version 2"), "{plan}");
+    answer_to(&mut run, "confirm", "Write now");
+    let (version, tracks) = index_version_and_tracks(run._card.path());
+    assert_eq!(version, 2);
+    assert_eq!(tracks, 5, "3 mp3 tracks and the 2 cue tracks");
+}
+
+#[test]
+fn rebuild_writes_a_plain_index_on_a_card_with_a_version_1_core() {
+    let mut run = load(|c| {
+        music(c);
+        cue_album(c);
+        tau_core(c, "0.7.5", None);
+    });
+    answer(&mut run, REBUILD);
+    let plan = run.log.lock().unwrap().clone();
+    assert!(plan.contains("plain"), "{plan}");
+    answer_to(&mut run, "confirm", "Write now");
+    let (version, tracks) = index_version_and_tracks(run._card.path());
+    assert_eq!(version, 1);
+    assert_eq!(tracks, 4, "the cue album is one plain track");
 }
