@@ -180,7 +180,7 @@ dependencies = [
  "maybe-owned",
  "rustix",
  "rustix-linux-procfs",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "winx",
 ]
 
@@ -607,7 +607,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1416,7 +1416,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1830,7 +1830,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2018,7 +2018,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -2252,8 +2252,8 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 
 [[package]]
 name = "tau-audio"
-version = "0.6.7"
-source = "git+https://github.com/alfatreze/Tau-Omega?rev=7fe6a2217a028bdb5859335d130a19f958f16f81#7fe6a2217a028bdb5859335d130a19f958f16f81"
+version = "0.6.8"
+source = "git+https://github.com/alfatreze/Tau-Omega?rev=ad6028b206fbbdc0cb7b43bc32c0f982cedee774#ad6028b206fbbdc0cb7b43bc32c0f982cedee774"
 dependencies = [
  "ebur128",
  "flacenc",
@@ -2263,8 +2263,8 @@ dependencies = [
 
 [[package]]
 name = "tau-core"
-version = "0.6.7"
-source = "git+https://github.com/alfatreze/Tau-Omega?rev=7fe6a2217a028bdb5859335d130a19f958f16f81#7fe6a2217a028bdb5859335d130a19f958f16f81"
+version = "0.6.8"
+source = "git+https://github.com/alfatreze/Tau-Omega?rev=ad6028b206fbbdc0cb7b43bc32c0f982cedee774#ad6028b206fbbdc0cb7b43bc32c0f982cedee774"
 dependencies = [
  "base64 0.23.1",
  "crc32fast",
@@ -2293,7 +2293,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3208,7 +3208,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

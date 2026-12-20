@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **`tau-core` moved to Tau Omega 0.6.8** (commit `ad6028b`, was 0.6.7). Rebuild now also writes the `TSEK` seek table (exact seeks in variable-bitrate MP3 files with TAU 0.8.0) and validates MP3 cue landings; workspace tests pass (60). No other change; not released yet.
 - **Cue sheets and chapters (TAU 0.8, library index version 2).** The library builder is now Tau Omega 0.6.7's `tau-core` (pinned to its commit), so **Rebuild lists cue sheets as separate tracks and ID3 chapters as marks**, the same as Tau Omega and `tau_library.py` (checked on the 16 `CUE ...` test albums: same tracks, titles, times and chapters). A version 2 index is written only when every Tau core on the card reads it (a core's own `tau-compat.json` marker, else its version: a plain release of 0.7.5 or older reads version 1 only; a DEV or preview build with no marker counts as reading version 2). Otherwise the rebuilt index is a plain one and the plan says which core is the reason (`Index plain: alfatreze.TAU 0.7.5 read the older index only`).
 - **Never a silent downgrade.** If the card already has a version 2 library and a core that reads version 1 only, Rebuild still refuses, names the core and writes nothing (not the covers either). Tau Omega's "write the cue index anyway" test option is the way around it.
 - **Check** shows a version 2 library (`Library there (v2, 24 chapters)`) and the cue sheets it finds, and offers Rebuild when the sheets are not in the library.
