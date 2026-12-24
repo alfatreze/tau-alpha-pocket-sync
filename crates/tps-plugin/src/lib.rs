@@ -3,7 +3,7 @@
 
 use extism_pdk::*;
 use serde::Serialize;
-use tps_core::{Limits, library, report, scan};
+use tps_core::{Limits, library, report, scan, user_state};
 
 #[derive(Clone, Serialize, ToBytes)]
 #[encoding(Json)]
@@ -51,7 +51,7 @@ const REBUILD: &str = "Rebuild the library (shows the plan first)";
 const WRITE: &str = "Write now";
 const SKIP: &str = "Skip those files and write";
 const CANCEL: &str = "Cancel";
-/// Where a rename keeps its backup: the plugin's private folder on the computer, never on the card.
+/// Where backups go (renamed files, favorites, the library they belong to): the plugin's private folder on the computer, never on the card.
 const BACKUP: &str = "host/tau-backups";
 const OMEGA: &str = "↗ Get Tau Omega";
 
@@ -94,7 +94,9 @@ pub fn handle_response(Json(msg): Json<serde_json::Value>) -> FnResult<PluginMes
     match value {
         CHECK => {
             say("Reading the card...");
-            let r = scan(std::path::Path::new(CARD), Limits::default());
+            let card = std::path::Path::new(CARD);
+            let mut r = scan(card, Limits::default());
+            r.user_files = user_state::inspect(card, std::path::Path::new(BACKUP));
             say(&report::render(&r));
             say(report::OMEGA_NUDGE);
             Ok(menu("Anything else?"))
@@ -131,7 +133,7 @@ fn confirm_menu(renames: usize) -> PluginMessage {
 /// Reads the tags, folders and names and shows what a rebuild would do; nothing is written.
 fn rebuild_plan() -> PluginMessage {
     say("Reading the card...");
-    match library::plan(std::path::Path::new(CARD)) {
+    match library::plan(std::path::Path::new(CARD), std::path::Path::new(BACKUP)) {
         Ok(p) => {
             say(&library::render_plan(&p));
             if p.library.tracks == 0 {
@@ -164,11 +166,11 @@ fn confirmed(value: &str) -> PluginMessage {
             say(&format!("  cover {done}/{total}"));
         }
     };
-    let backup = std::path::Path::new(BACKUP);
     match library::run(
         std::path::Path::new(CARD),
         &mut progress,
-        rename.then_some(backup),
+        rename,
+        std::path::Path::new(BACKUP),
     ) {
         Ok(d) => {
             say(&library::render_done(&d));

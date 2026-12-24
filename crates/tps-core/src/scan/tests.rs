@@ -215,3 +215,36 @@ fn cue_sheets_are_counted_and_not_other_files() {
     let r = scan(dir.path(), Limits::default());
     assert_eq!((r.cue_files, r.other, r.junk), (2, 0, 1));
 }
+
+#[test]
+fn tau_0_9_files_are_known_and_missing_languages_are_named() {
+    for f in ["tau-lyrics.bin", "tau-lang-ja.bin", "tau-lang-OFL.txt"] {
+        assert_eq!(classify(f), Kind::TauFile, "{f}");
+        assert_eq!(classify(&format!("Album/{f}")), Kind::Other, "{f}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(MEDIA_ROOT);
+    fs::create_dir_all(&root).unwrap();
+    for l in LANGUAGES.iter().filter(|l| **l != "ja") {
+        fs::write(root.join(format!("tau-lang-{l}.bin")), b"x").unwrap();
+    }
+    fs::write(
+        root.join("tau-lyrics.bin"),
+        b"TLYR\x01\0\0\0\x07\0\0\0\0\0\0\0",
+    )
+    .unwrap();
+    let core = dir.path().join(CORE_JSON);
+    fs::create_dir_all(core.parent().unwrap()).unwrap();
+    for (version, missing) in [
+        ("0.8.0", 0),
+        ("0.9.0", 1),
+        ("0.10.0-dev.2", 1),
+        ("1.0.0", 1),
+    ] {
+        let json = format!(r#"{{"core":{{"metadata":{{"version":"{version}"}}}}}}"#);
+        fs::write(&core, json).unwrap();
+        let r = scan(dir.path(), Limits::default());
+        assert_eq!(r.languages_missing.len(), missing, "{version}");
+        assert_eq!((r.lyrics, r.other), (Some(7), 0));
+    }
+}

@@ -1,5 +1,10 @@
 # Changelog
 
+## Not released yet
+- **A rebuild keeps your favorites and statistics (TAU 0.9).** TAU keeps them by track number, and a rebuild changes the numbers. Rebuild now moves them to the new library for every TAU core on the card, together with what TAU recorded while it waited. Values of tracks that are gone stay in the file for when they come back (up to 300 tracks). The files and the old library are copied to the plugin's folder on the computer first; if that copy fails, nothing is written.
+- **Check** looks at `tau-user.bin`: a size the Pocket refuses, a damaged file, favorites that wait for a sync.
+- **Check** knows TAU 0.9's menu language files (and names missing ones) and the lyrics file.
+
 ## 0.5.0
 - **`tau-core` moved to Tau Omega 0.6.8** (commit `ad6028b`, was 0.6.7). Rebuild now also writes the `TSEK` seek table (exact seeks in variable-bitrate MP3 files with TAU 0.8.0) and validates MP3 cue landings; workspace tests pass (60). No other change; not released yet.
 - **Cue sheets and chapters (TAU 0.8, library index version 2).** The library builder is now Tau Omega 0.6.7's `tau-core` (pinned to its commit), so **Rebuild lists cue sheets as separate tracks and ID3 chapters as marks**, the same as Tau Omega and `tau_library.py` (checked on the 16 `CUE ...` test albums: same tracks, titles, times and chapters). A version 2 index is written only when every Tau core on the card reads it (a core's own `tau-compat.json` marker, else its version: a plain release of 0.7.5 or older reads version 1 only; a DEV or preview build with no marker counts as reading version 2). Otherwise the rebuilt index is a plain one and the plan says which core is the reason (`Index plain: alfatreze.TAU 0.7.5 read the older index only`).

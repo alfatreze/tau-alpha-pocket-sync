@@ -8,6 +8,12 @@ use std::path::{Path, PathBuf};
 pub const MEDIA_ROOT: &str = "Assets/tau/common";
 /// The one album cover sidecar Player 2 reads, relative to an album folder.
 pub const COVER_SIDECAR: &str = "tau-art/cover_128.pal256.timg";
+/// The words of the songs (TAU 0.9), in the media folder.
+const LYRICS_FILE: &str = "tau-lyrics.bin";
+/// The menu languages TAU 0.9 comes with, besides English: `tau-lang-<code>.bin` in the media folder.
+const LANGUAGES: [&str; 12] = [
+    "da", "de", "es", "fi", "fr", "it", "ja", "nl", "no", "pt", "sv", "zh",
+];
 /// The installed stable core's descriptor, relative to the card root.
 pub const CORE_JSON: &str = "Cores/alfatreze.TAU/core.json";
 
@@ -80,6 +86,9 @@ pub fn classify(rel: &str) -> Kind {
     ) {
         return Kind::TauFile;
     }
+    if rel == LYRICS_FILE || (rel.starts_with("tau-lang-") && !rel.contains('/')) {
+        return Kind::TauFile;
+    }
     let ext = match name.rsplit_once('.') {
         Some((stem, e)) if !stem.is_empty() => e.to_ascii_lowercase(),
         _ => return Kind::Other,
@@ -139,6 +148,12 @@ pub struct Report {
     pub index_bytes: Option<u64>,
     /// What the library header says (version, chapters), when the index is readable.
     pub index_info: Option<crate::rebuild::IndexInfo>,
+    /// Menu languages TAU 0.9 has a file for that the card lacks (two-letter codes), when it has at least that version.
+    pub languages_missing: Vec<String>,
+    /// Tracks with words in `tau-lyrics.bin`, when there is such a file.
+    pub lyrics: Option<u32>,
+    /// Favorites and statistics of each TAU core. Filled by the caller (`user_state::inspect` needs the plugin's own folder).
+    pub user_files: Vec<crate::user_state::UserFile>,
     /// `.cue` sheets under the music folder (TAU 0.8 plays them as separate tracks; they are never touched).
     pub cue_files: u64,
     pub names_sidecar: bool,
@@ -205,6 +220,26 @@ fn check_settings(card: &Path) -> Vec<(String, SettingsFile)> {
     out
 }
 
+/// Whether a version ("0.9.0", "0.10.1-dev.3") is 0.9 or later.
+fn has_languages(version: &str) -> bool {
+    let mut n = version
+        .trim_start_matches('v')
+        .split(['.', '-', '+'])
+        .map(|p| p.parse::<u32>().unwrap_or(0));
+    (n.next().unwrap_or(0), n.next().unwrap_or(0)) >= (0, 9)
+}
+
+/// The number of tracks `tau-lyrics.bin` has words for; `None` when there is no such file or it is something else.
+fn lyrics_entries(root: &Path) -> Option<u32> {
+    use std::io::Read;
+    let mut h = [0u8; 12];
+    fs::File::open(root.join(LYRICS_FILE))
+        .ok()?
+        .read_exact(&mut h)
+        .ok()?;
+    (&h[..4] == b"TLYR").then(|| u32::from_le_bytes([h[8], h[9], h[10], h[11]]))
+}
+
 /// Scans `card` (the card root). Never writes, never follows symlinks.
 pub fn scan(card: &Path, limits: Limits) -> Report {
     let mut r = Report::default();
@@ -227,6 +262,14 @@ pub fn scan(card: &Path, limits: Limits) -> Report {
         .filter(|m| m.is_file())
         .map(|m| m.len());
     r.index_info = crate::rebuild::index_info(&root);
+    r.lyrics = lyrics_entries(&root);
+    if r.tau_version.as_deref().is_some_and(has_languages) {
+        r.languages_missing = LANGUAGES
+            .iter()
+            .filter(|l| !root.join(format!("tau-lang-{l}.bin")).is_file())
+            .map(|l| l.to_string())
+            .collect();
+    }
     r.names_sidecar = root.join("tau-names.json").is_file() && root.join("tau-names.bin").is_file();
 
     let mut entries = 0usize;

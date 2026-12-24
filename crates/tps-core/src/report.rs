@@ -1,6 +1,7 @@
 //! Plain-text rendering of a scan for the plugin's log window (one line per fact, no colour, no markup).
 
 use crate::scan::{Report, SETTINGS_FILE_BYTES, SETTINGS_FILES, SettingsFile};
+use crate::user_state::{self, State};
 
 pub const TAU_OMEGA_URL: &str = "https://github.com/alfatreze/Tau-Omega/releases/latest";
 
@@ -80,6 +81,18 @@ pub fn render(r: &Report) -> String {
                 fix = true;
             }
         }
+        for f in &r.user_files {
+            if f.state == State::Waiting {
+                todo.push(format!("! {}: favorites wait for a sync", f.core));
+                fix = true;
+            }
+        }
+        if let Some(n) = r.lyrics {
+            card.push(format!(
+                "Lyrics    {}",
+                plural(u64::from(n), "track", "tracks")
+            ));
+        }
         if fix {
             todo.push("  -> Rebuild the library".into());
         }
@@ -90,6 +103,37 @@ pub fn render(r: &Report) -> String {
                 plural(r.unsupported_total(), "file", "files"),
                 kinds.join(" ")
             ));
+        }
+    }
+    if !r.languages_missing.is_empty() {
+        todo.push(format!(
+            "! Menu languages missing ({}): TAU shows English; install TAU again",
+            r.languages_missing.join(" ")
+        ));
+    }
+    for f in &r.user_files {
+        let who = &f.core;
+        match f.state {
+            State::Current if who == "TAU" && f.has_data() => card.push(format!(
+                "Favorites {}, {} played",
+                f.favorites,
+                plural(f.played as u64, "track", "tracks")
+            )),
+            State::Current | State::Empty | State::Waiting => {}
+            State::Unmatched => todo.push(format!(
+                "! {who}: older favorites can't be matched to this library; TAU keeps them aside"
+            )),
+            State::Newer => card.push(format!("Favorites {who}: file is from a newer TAU")),
+            State::Damaged => todo.push(format!(
+                "! {who}: favorites file is damaged; TAU starts a new one"
+            )),
+            State::WrongSize(n) => {
+                todo.push(format!(
+                    "! {who}: favorites file is {n} bytes, not {}: TAU will not start",
+                    user_state::FILE_BYTES
+                ));
+                todo.push(format!("  -> delete {}; TAU makes a new one", f.rel));
+            }
         }
     }
     // The meter-settings file (TAU 0.7.5 and later). Missing is normal (the Pocket makes it at your first change); a file of another size stops TAU.

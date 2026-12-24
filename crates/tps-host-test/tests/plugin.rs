@@ -378,7 +378,7 @@ fn rebuild_includes_the_covers_and_matches_the_native_build() {
     );
     let native = tempfile::tempdir().unwrap();
     music_with_covers(native.path());
-    tps_core::library::run(native.path(), &mut |_, _| {}, None).unwrap();
+    tps_core::library::run(native.path(), &mut |_, _| {}, false, native.path()).unwrap();
     assert_eq!(wasm_cover, fs::read(native.path().join(SIDECAR)).unwrap());
     assert_eq!(wasm_index, fs::read(native.path().join(INDEX)).unwrap());
 }
@@ -581,4 +581,56 @@ fn rebuild_writes_a_plain_index_on_a_card_with_a_version_1_core() {
     let (version, tracks) = index_version_and_tracks(run._card.path());
     assert_eq!(version, 1);
     assert_eq!(tracks, 4, "the cue album is one plain track");
+}
+
+const USER: &str = "Saves/tau/alfatreze.TAU/tau-user.bin";
+
+/// The user file Tau Alpha's reference made for the example library `old.tdb`, put on a card whose music is that library's.
+fn user_card(card: &Path) {
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tps-core/tests/golden/user_state");
+    let common = card.join("Assets/tau/common");
+    for f in ["Alpha/01 One.mp3", "New/09 Added.mp3"] {
+        fs::create_dir_all(common.join(f).parent().unwrap()).unwrap();
+        fs::write(common.join(f), mp3(f, "Test", "Album")).unwrap();
+    }
+    fs::copy(golden.join("old.tdb"), common.join("tau-library.tdb")).unwrap();
+    fs::create_dir_all(card.join(USER).parent().unwrap()).unwrap();
+    fs::copy(golden.join("before.bin"), card.join(USER)).unwrap();
+}
+
+#[test]
+fn a_rebuild_carries_the_favorites_over_inside_the_real_plugin() {
+    let mut run = load(user_card);
+    let before = fs::read(run._card.path().join(USER)).unwrap();
+    answer(&mut run, REBUILD);
+    let log = run.log.lock().unwrap().clone();
+    assert!(log.contains("Favorites TAU: carried over"), "{log}");
+    assert_eq!(before, fs::read(run._card.path().join(USER)).unwrap());
+    answer_to(&mut run, "confirm", "Write now");
+    let log = run.log.lock().unwrap().clone();
+    assert!(
+        log.contains("DONE") && !log.contains("not carried over"),
+        "{log}"
+    );
+    let common = run._card.path().join("Assets/tau/common");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tps-core/tests/golden/user_state");
+    let after = fs::read(run._card.path().join(USER)).unwrap();
+    assert_ne!(before, after);
+    assert_eq!(
+        Some(after),
+        tps_core::user_state::rebase_file(
+            &before,
+            &fs::read(golden.join("old.tdb")).unwrap(),
+            &fs::read(common.join("tau-library.tdb")).unwrap()
+        )
+    );
+    let backup = walk(&run._host.path().join("tau-backups"));
+    assert!(
+        backup.iter().any(|f| f.contains("tau-user.bin:131072"))
+            && backup.iter().any(|f| f.contains(".tdb:")),
+        "{backup:?}"
+    );
+    answer(&mut run, CHECK);
+    let log = run.log.lock().unwrap().clone();
+    assert!(!log.contains("wait for a sync"), "{log}");
 }

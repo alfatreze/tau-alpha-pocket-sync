@@ -10,5 +10,6 @@ pub mod rebuild;
 pub mod report;
 pub mod scan;
 pub mod track_key;
+pub mod user_state;
 
 pub use scan::{Format, Kind, Limits, Report, classify, scan};
