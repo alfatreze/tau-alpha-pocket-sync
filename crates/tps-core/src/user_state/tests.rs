@@ -184,11 +184,12 @@ fn check_speaks_about_the_file_only_when_it_matters() {
                 state,
                 favorites: 3,
                 played: 1,
+                playlists: 2,
             }],
             ..crate::Report::default()
         })
     };
-    assert!(text(State::Current).contains("Favorites in TAU: 3, 1 track played"));
+    assert!(text(State::Current).contains("Kept in TAU: 3 favorites, 1 track played, 2 playlists"));
     assert!(text(State::Current).contains("ALL GOOD") && text(State::Empty).contains("ALL GOOD"));
     let waiting = text(State::Waiting);
     assert!(

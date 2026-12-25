@@ -133,11 +133,7 @@ pub fn render(r: &Report) -> String {
     for f in r.user_files.iter().filter(|f| f.installed) {
         let who = &f.core;
         match f.state {
-            State::Current if f.has_data() => card.push(format!(
-                "Favorites in {who}: {}, {} played",
-                f.favorites,
-                plural(f.played as u64, "track", "tracks")
-            )),
+            State::Current if f.has_data() => card.push(format!("Kept in {who}: {}", f.contents())),
             State::Current | State::Empty | State::Waiting => {}
             State::Unmatched => todo.push(format!(
                 "! {who}: older favorites can't be matched to this library; TAU keeps them aside"

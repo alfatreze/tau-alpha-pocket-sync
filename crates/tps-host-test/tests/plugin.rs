@@ -115,7 +115,6 @@ fn start_shows_the_menu() {
         [
             "Check the card (read only)",
             "Rebuild the library (shows the plan first)",
-            "Favorites and playlists",
             "↗ Get Tau Omega"
         ]
     );
@@ -635,98 +634,4 @@ fn a_rebuild_carries_the_favorites_over_inside_the_real_plugin() {
     answer(&mut run, CHECK);
     let log = run.log.lock().unwrap().clone();
     assert!(!log.contains("wait for a sync"), "{log}");
-}
-
-/// Sends the item that starts with `start`, under the name the plugin gave its question, like a host does.
-fn pick(run: &mut Run, screen: &str, start: &str) -> String {
-    let v: serde_json::Value = serde_json::from_str(screen).unwrap();
-    let c = &v["Choice"];
-    let items = c["choices"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{screen}"));
-    let hit = items
-        .iter()
-        .map(|i| i.as_str().unwrap())
-        .find(|i| i.starts_with(start))
-        .unwrap_or_else(|| panic!("no {start}: {screen}"));
-    answer_to(run, c["name"].as_str().unwrap(), hit)
-}
-
-fn typed(run: &mut Run, screen: &str, text: &str) -> String {
-    let v: serde_json::Value = serde_json::from_str(screen).unwrap();
-    let name = v["Text"]["name"]
-        .as_str()
-        .unwrap_or_else(|| panic!("{screen}"));
-    answer_to(run, name, text)
-}
-
-#[test]
-fn a_playlist_is_made_and_undone_inside_the_real_plugin() {
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tps-core/tests/golden/user_state");
-    let mut run = load(|c| {
-        user_card(c);
-        fs::copy(
-            golden.join("new.tdb"),
-            c.join("Assets/tau/common/tau-library.tdb"),
-        )
-        .unwrap();
-        fs::copy(golden.join("after.bin"), c.join(USER)).unwrap();
-    });
-    let r = &mut run;
-    let mut s = answer(r, "Favorites and playlists");
-    for step in ["Playlists", "+ New playlist", "Type a name"] {
-        s = pick(r, &s, step);
-    }
-    s = typed(r, &s, "Été | 24");
-    s = pick(r, &s, "Search");
-    s = typed(r, &s, "beta");
-    s = pick(r, &s, "+ Add all 2");
-    s = pick(r, &s, "Done");
-    assert!(s.contains("Été | 24: 2 tracks"), "{s}");
-    let file = r._card.path().join(USER);
-    let made = fs::read(&file).unwrap();
-    assert_ne!(made, fs::read(golden.join("after.bin")).unwrap());
-    for step in ["↩ Back", "↩ Back", "Undo", "2. ", "Yes"] {
-        s = pick(r, &s, step);
-    }
-    assert!(s.contains("3 favorites, 1 playlist"), "{s}");
-    s = pick(r, &s, "↩ Back");
-    assert!(s.contains("Check the card"), "{s}");
-    let log = r.log.lock().unwrap().clone();
-    assert!(log.contains("Put back. Saved."), "{log}");
-    let mut kept = walk(&r._host.path().join("tau-backups/user-edits"));
-    kept.retain(|f| f.contains("tau-user.bin:"));
-    assert_eq!(
-        kept.len(),
-        3,
-        "one copy before each of the three writes: {kept:?}"
-    );
-}
-
-/// `cargo test -p tps-host-test --release -- --ignored --nocapture full_library`: prints times, checks nothing else.
-#[test]
-#[ignore = "a measurement"]
-fn full_library_times() {
-    let mut run = load(|c| {
-        user_card(c);
-        let entries = tau_core::synth(16384, 1600, 700);
-        let ix = tau_core::build_index(&entries, &[], "/Assets/tau/common/", &mut Vec::new());
-        fs::write(c.join("Assets/tau/common/tau-library.tdb"), ix.unwrap()).unwrap();
-        fs::write(c.join(USER), vec![0; 131_072]).unwrap();
-    });
-    let r = &mut run;
-    let time = |what: &str, r: &mut Run, f: &dyn Fn(&mut Run) -> String| {
-        let t = std::time::Instant::now();
-        let s = f(r);
-        println!("{what}: {:?}", t.elapsed());
-        s
-    };
-    let s = time("open", r, &|r| answer(r, "Favorites and playlists"));
-    let s = time("favorites", r, &|r| pick(r, &s, "Favorites"));
-    let s = time("ask", r, &|r| pick(r, &s, "+ Add tracks"));
-    let a = time("albums", r, &|r| pick(r, &s, "Albums"));
-    time("an album", r, &|r| pick(r, &a, "1. "));
-    let s = pick(r, &s, "Search");
-    let s = time("search", r, &|r| typed(r, &s, "mp3"));
-    time("one favorite, saved", r, &|r| pick(r, &s, "1. "));
 }

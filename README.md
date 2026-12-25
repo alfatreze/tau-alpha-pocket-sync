@@ -4,7 +4,7 @@
 
 A small plugin for [Pocket Sync](https://github.com/neil-morrison44/pocket-sync) and pupdate that looks after the music side of a card used with **TAU**, the music player core for the Analogue Pocket ([Tau-Alpha](https://github.com/alfatreze/Tau-Alpha)).
 
-> **Status: first release, early.** **Check the card** only reads. **Rebuild the library** writes the library, the name sidecar, the album covers and the lyrics in one step, only what is needed, after you confirm. **Favorites and playlists** edits what TAU 0.9 keeps. See [`docs/PLAN.md`](docs/PLAN.md) for what comes next. Tested on disposable cards under the plugin host; not tried yet in the real Pocket Sync or pupdate.
+> **Status: first release, early.** **Check the card** only reads. **Rebuild the library** writes the library, the name sidecar, the album covers and the lyrics in one step, only what is needed, after you confirm. See [`docs/PLAN.md`](docs/PLAN.md) for what comes next. Tested on disposable cards under the plugin host and opened in the real Pocket Sync (Check); not tried in pupdate.
 
 ## What "Check the card" tells you
 * whether TAU is installed (and which version) and whether `Assets/tau/common` exists;
@@ -12,7 +12,7 @@ A small plugin for [Pocket Sync](https://github.com/neil-morrison44/pocket-sync)
 * whether the library index (`tau-library.tdb`) is there; without it TAU shows an empty library;
 * whether the name sidecar (`tau-names`) is there;
 * TAU's meter-settings file (`Saves/tau/alfatreze.TAU/tau-meter-settings.bin`, TAU 0.7.5 and later): fine, or flagged when its size is wrong (the Pocket refuses it and TAU will not start until it is deleted);
-* TAU's favorites and statistics (`Saves/.../tau-user.bin`, TAU 0.9): shown, or flagged when the size is wrong, the file is damaged, or they wait for a sync;
+* TAU's favorites, play counts and playlists (`Saves/.../tau-user.bin`, TAU 0.9): shown, or flagged when the size is wrong, the file is damaged, or they wait for a sync;
 * TAU 0.9's menu languages (missing files are named) and the lyrics file;
 * which albums have no cover sidecar (`tau-art/cover_128.pal256.timg`; without one TAU decodes the embedded JPEG, which takes seconds per track);
 * files TAU cannot play (m4a, ogg, opus, wav, ...): listed and left alone;
@@ -24,18 +24,9 @@ It makes the missing album covers (see below) and then writes the library, in on
 
 It reads the tags of the MP3 and FLAC files under `Assets/tau/common` and writes `tau-library.tdb` (the index TAU lists) and, when names need it, the name sidecar (`tau-names.json` and `tau-names.bin`, the original text behind the Pocket-safe names). It shows the plan first (tracks, albums, playlists, files it must leave out) and asks. The old library stays until the new one has been written, read back and checked. **Your music files are never renamed, moved or deleted**; a file the Pocket cannot open (a character outside code page 437, or a path over 200 bytes) is left out and listed. The index and the sidecar are made by [Tau Omega](https://github.com/alfatreze/Tau-Omega)'s `tau-core`, so the plugin and Tau Omega write the same format.
 
-**Favorites and statistics** (TAU 0.9) are moved to the new library in the same step, for every TAU core on the card. They and the old library are copied to the plugin's folder on the computer first.
+**Favorites, play counts and the playlists you made on the Pocket** (TAU 0.9) are carried over to the new library in the same step, for every TAU core on the card. The plugin does not edit them: do that on the Pocket or in Tau Omega. They and the old library are copied to the plugin's folder on the computer first.
 
 **Lyrics** (TAU 0.9): the words that are already with your music, an `.lrc` or `.txt` file with the track's name next to it, or the lyrics in the track's own tag, are collected into `tau-lyrics.bin` for TAU's LYRICS meter. Nothing is downloaded. Words in letters TAU cannot show (Japanese, Cyrillic, ...) are left out and counted.
-
-## Favorites and playlists (TAU 0.9)
-What you marked and made on the Pocket, on the computer: **Favorites and playlists** in the menu.
-* **Playlists:** make, rename, copy, reorder and delete them; add music from your albums, artists or favorites, or search by title, artist, album or folder. Pick a track to add it (✓), pick it again to take it out, or add all at once; move and remove tracks. Copy a playlist of the library (from an `.m3u` file) to edit it on the Pocket, or save one of yours as an `.m3u` file on the card.
-* **Favorites:** pick tracks the same way and mark or unmark them, or make a playlist of them.
-* **Play counts:** time listened and the tracks you play most (read only).
-* **Undo:** every change is saved at once, after a copy to the plugin's folder on the computer. Go back to any of the last 20 changes, or to the last one of each day for a month.
-
-TAU's limits apply: 32 playlists, 300 tracks each (about 1,500 in all), names of up to 31 characters from the western alphabets. Tracks that are not on the card now stay in their playlist as "(file missing)". Start TAU 0.9 once on the Pocket and quit it first: it makes the file.
 
 ## Names the Pocket can't open
 The Pocket cannot open names with letters outside code page 437 (some accents, other alphabets, emoji). A rebuild asks whether to rename those files to a plain form (`Łódź.mp3` -> `Lódz.mp3`) or skip them. Renaming keeps the original in the name sidecar, fixes playlists that point at the file, and backs up what changes to the plugin's host folder (never on the card). The rules are Tau Omega's.

@@ -6,7 +6,6 @@
 pub mod covers;
 pub mod library;
 pub mod lyrics;
-pub mod mine;
 pub mod names;
 pub mod rebuild;
 pub mod report;

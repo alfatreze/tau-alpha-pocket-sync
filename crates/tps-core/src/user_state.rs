@@ -466,16 +466,24 @@ pub struct UserFile {
     pub state: State,
     pub favorites: usize,
     pub played: usize,
+    /// Playlists made on the Pocket.
+    pub playlists: usize,
 }
 
 impl UserFile {
     pub fn has_data(&self) -> bool {
-        self.favorites + self.played > 0
+        self.favorites + self.played + self.playlists > 0
+    }
+    /// "3 favorites, 7 tracks played, 1 playlist"
+    pub fn contents(&self) -> String {
+        use crate::report::plural;
+        let lists = plural(self.playlists as u64, "playlist", "playlists");
+        format!("{}, {lists}", what(self.favorites, self.played))
     }
 }
 
 /// Every `Saves/<platform>/<core>/tau-user.bin`: (core, path relative to the card).
-pub fn find(card: &Path) -> Vec<(String, String)> {
+fn find(card: &Path) -> Vec<(String, String)> {
     let folders = |p: &Path| -> Vec<String> {
         let mut v: Vec<String> = fs::read_dir(p)
             .into_iter()
@@ -502,7 +510,7 @@ pub fn find(card: &Path) -> Vec<(String, String)> {
 }
 
 /// Whether the core a file belongs to is still on the card.
-pub fn installed(card: &Path, rel: &str) -> bool {
+fn installed(card: &Path, rel: &str) -> bool {
     let core = rel.rsplit('/').nth(1).unwrap_or_default();
     card.join("Cores").join(core).is_dir()
 }
@@ -560,6 +568,7 @@ pub fn inspect(card: &Path, backups: &Path) -> Vec<UserFile> {
             state: State::Empty,
             favorites: 0,
             played: 0,
+            playlists: 0,
         };
         let size = fs::metadata(&path).map_or(0, |m| m.len());
         if size != FILE_BYTES as u64 {
@@ -582,6 +591,11 @@ pub fn inspect(card: &Path, backups: &Path) -> Vec<UserFile> {
                     favs: g.fixed(FAVS),
                     stat: g.fixed(STAT),
                 });
+                // the section starts with its version and the number of lists
+                f.playlists = (g.sections.iter())
+                    .find(|(id, p)| *id == PLST && p.first() == Some(&1))
+                    .and_then(|(_, p)| p.get(1))
+                    .map_or(0, |&n| n.into());
                 libs.load(g.build);
                 match &libs.current {
                     None => State::Current,
@@ -762,7 +776,7 @@ pub fn plan_lines(files: &[UserFile], replaced: bool) -> Vec<String> {
                 Some(format!(
                     "Favorites in {}: carried over ({})",
                     f.core,
-                    what(f.favorites, f.played)
+                    f.contents()
                 ))
             }
             State::Unmatched => Some(format!(
@@ -806,6 +820,5 @@ pub fn done_lines(all: &[Synced]) -> Vec<String> {
     o
 }
 
-pub mod edit;
 #[cfg(test)]
 mod tests;
