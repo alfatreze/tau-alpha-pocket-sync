@@ -26,6 +26,8 @@ It reads the tags of the MP3 and FLAC files under `Assets/tau/common` and writes
 
 **Favorites and statistics** (TAU 0.9) are moved to the new library in the same step, for every TAU core on the card. They and the old library are copied to the plugin's folder on the computer first.
 
+**Lyrics** (TAU 0.9): the words that are already with your music, an `.lrc` or `.txt` file with the track's name next to it, or the lyrics in the track's own tag, are collected into `tau-lyrics.bin` for TAU's LYRICS meter. Nothing is downloaded. Words in letters TAU cannot show (Japanese, Cyrillic, ...) are left out and counted.
+
 ## Names the Pocket can't open
 The Pocket cannot open names with letters outside code page 437 (some accents, other alphabets, emoji). A rebuild asks whether to rename those files to a plain form (`Łódź.mp3` -> `Lódz.mp3`) or skip them. Renaming keeps the original in the name sidecar, fixes playlists that point at the file, and backs up what changes to the plugin's host folder (never on the card). The rules are Tau Omega's.
 

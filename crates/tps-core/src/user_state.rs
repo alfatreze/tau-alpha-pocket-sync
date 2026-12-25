@@ -277,7 +277,8 @@ struct Record {
 }
 
 fn records(sovf: &[u8]) -> Vec<Record> {
-    sovf.chunks_exact(RECORD)
+    let (all, _) = sovf.as_chunks::<RECORD>();
+    all.iter()
         .filter(|r| r[7] & USED != 0)
         .map(|r| Record {
             key: u64::from_le_bytes([r[0], r[1], r[2], r[3], r[4], r[5], 0, 0]),

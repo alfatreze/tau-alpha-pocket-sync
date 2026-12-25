@@ -164,3 +164,24 @@ fn music_files_are_never_changed() {
         fs::read(common.join("Album One/01 First.mp3")).unwrap()
     );
 }
+
+#[test]
+fn playlist_names_keep_63_characters_and_repeated_ones_get_a_number() {
+    let list = |file: &str| tau_core::Playlist {
+        name: String::new(),
+        rel_ids: vec![0],
+        file: file.into(),
+    };
+    let long = "000 NieR Gestalt & RepliCant Original Soundtrack and a lot more of it";
+    let names = playlist_names(&[
+        list(&format!("{long}.m3u")),
+        list(&format!("A/{long}.m3u")),
+        list("Mix.v2.m3u"),
+        list("B/playlist.m3u"),
+        list("playlist.m3u"),
+        list("C/b.m3u"),
+    ]);
+    assert_eq!(names[0], &long[..63]);
+    assert_eq!(names[1], format!("{} 2", &long[..60]));
+    assert_eq!(names[2..], ["Mix.v2", "B", "Playlist", "b 2"]);
+}

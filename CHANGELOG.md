@@ -2,6 +2,8 @@
 
 ## Not released yet
 - **A rebuild keeps your favorites and statistics (TAU 0.9).** TAU keeps them by track number, and a rebuild changes the numbers. Rebuild now moves them to the new library for every TAU core on the card, together with what TAU recorded while it waited. Values of tracks that are gone stay in the file for when they come back (up to 300 tracks). The files and the old library are copied to the plugin's folder on the computer first; if that copy fails, nothing is written.
+- **Lyrics (TAU 0.9).** Rebuild collects the words that are already with your music (an `.lrc` or `.txt` file next to a track, or the track's own tag) into the one file TAU's LYRICS meter reads. Nothing is downloaded. Words TAU's font cannot show are left out and counted. If no lyrics are found, a lyrics file that is already there stays.
+- **Playlist names keep up to 63 characters** (was 31).
 - **Check** looks at `tau-user.bin`: a size the Pocket refuses, a damaged file, favorites that wait for a sync.
 - **Check** knows TAU 0.9's menu language files (and names missing ones) and the lyrics file.
 

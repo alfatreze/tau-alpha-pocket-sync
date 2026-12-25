@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::rebuild::Error;
 use crate::report::{header, plural};
-use crate::{covers, names, rebuild, user_state};
+use crate::{covers, lyrics, names, rebuild, user_state};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
@@ -18,6 +18,8 @@ pub struct Plan {
     pub renames: Option<names::Plan>,
     /// Favorites and statistics of every TAU core on the card.
     pub user_files: Vec<user_state::UserFile>,
+    /// The words of the songs.
+    pub lyrics: lyrics::Plan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +31,7 @@ pub struct Done {
     pub library: Option<rebuild::Done>,
     /// The favorites and statistics files that were moved to the library, or could not be.
     pub user_files: Vec<user_state::Synced>,
+    pub lyrics: lyrics::Done,
 }
 
 impl Plan {
@@ -37,6 +40,7 @@ impl Plan {
         self.library.up_to_date
             && self.covers.to_make.is_empty()
             && self.renames.is_none()
+            && !self.lyrics.to_write
             && !self
                 .user_files
                 .iter()
@@ -52,8 +56,10 @@ impl Plan {
 /// Reads the tags, the folders and the names and says what would be written. Writes nothing. `backups` is the
 /// plugin's folder on the computer.
 pub fn plan(card: &Path, backups: &Path) -> Result<Plan, Error> {
+    let library = rebuild::plan(card)?;
     Ok(Plan {
-        library: rebuild::plan(card)?,
+        lyrics: lyrics::plan(card, &library.files),
+        library,
         covers: covers::plan(card)?,
         renames: names::plan(card)?,
         user_files: user_state::inspect(card, backups),
@@ -64,6 +70,8 @@ pub fn plan(card: &Path, backups: &Path) -> Result<Plan, Error> {
 /// of what changes in `backups` (a folder that is not on the card); without it they are left out. Then the missing
 /// covers are made, then the library is written when it is not current or a cover was made (the index changes with
 /// the covers). A cover that fails is listed and skipped. If the library fails, the covers already made stay.
+///
+/// The lyrics come last and never stop the rest.
 ///
 /// The favorites and the old library are copied to `backups` before anything else, and moved to whatever library is on
 /// the card at the end, also when a step in between failed (the renames write a library of their own).
@@ -80,7 +88,11 @@ pub fn run(
     user_state::back_up(card, backups)?;
     let done = write(card, progress, rename, backups);
     let user_files = user_state::sync(card, backups);
-    done.map(|d| Done { user_files, ..d })
+    done.map(|d| Done {
+        user_files,
+        lyrics: lyrics::run(card),
+        ..d
+    })
 }
 
 fn write(
@@ -102,6 +114,7 @@ fn write(
             covers_failed,
             library: None,
             user_files: Vec::new(),
+            lyrics: lyrics::Done::default(),
         });
     }
     let library = rebuild::run(card).map_err(|e| match e {
@@ -116,6 +129,7 @@ fn write(
         covers_failed,
         library: Some(library),
         user_files: Vec::new(),
+        lyrics: lyrics::Done::default(),
     })
 }
 
@@ -136,6 +150,7 @@ pub fn render_plan(p: &Plan) -> String {
     lines.extend(covers::plan_lines(&p.covers));
     let replaced = !p.library.up_to_date || !p.covers.to_make.is_empty() || p.renames.is_some();
     lines.extend(user_state::plan_lines(&p.user_files, replaced));
+    lines.extend(lyrics::plan_lines(&p.lyrics));
     if let Some(n) = &p.renames {
         lines.push(format!(
             "! {} can't be opened by the Pocket:",
@@ -173,7 +188,10 @@ pub fn render_done(d: &Done) -> String {
     }
     o.push_str(&format!("  Covers    {} written\n", d.covers_written));
     o.push_str(&covers::render_failed(&d.covers_failed));
-    for line in user_state::done_lines(&d.user_files) {
+    for line in user_state::done_lines(&d.user_files)
+        .into_iter()
+        .chain(lyrics::done_lines(&d.lyrics))
+    {
         o.push_str(&format!("  {line}\n"));
     }
     o

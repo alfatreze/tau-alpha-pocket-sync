@@ -2469,6 +2469,7 @@ dependencies = [
  "sha2",
  "tau-core",
  "tempfile",
+ "unicode-normalization",
 ]
 
 [[package]]

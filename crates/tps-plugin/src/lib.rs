@@ -162,7 +162,7 @@ fn confirmed(value: &str) -> PluginMessage {
     }
     say("Writing. Keep the card in...");
     let mut progress = |done: usize, total: usize| {
-        if done == total || done % 10 == 0 {
+        if done == total || done.is_multiple_of(10) {
             say(&format!("  cover {done}/{total}"));
         }
     };

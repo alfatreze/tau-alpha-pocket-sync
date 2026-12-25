@@ -9,7 +9,7 @@ pub const MEDIA_ROOT: &str = "Assets/tau/common";
 /// The one album cover sidecar Player 2 reads, relative to an album folder.
 pub const COVER_SIDECAR: &str = "tau-art/cover_128.pal256.timg";
 /// The words of the songs (TAU 0.9), in the media folder.
-const LYRICS_FILE: &str = "tau-lyrics.bin";
+pub const LYRICS_FILE: &str = "tau-lyrics.bin";
 /// The menu languages TAU 0.9 comes with, besides English: `tau-lang-<code>.bin` in the media folder.
 const LANGUAGES: [&str; 12] = [
     "da", "de", "es", "fi", "fr", "it", "ja", "nl", "no", "pt", "sv", "zh",
@@ -243,13 +243,13 @@ fn lyrics_entries(root: &Path) -> Option<u32> {
 /// Scans `card` (the card root). Never writes, never follows symlinks.
 pub fn scan(card: &Path, limits: Limits) -> Report {
     let mut r = Report::default();
-    if let Ok(text) = fs::read_to_string(card.join(CORE_JSON)) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
-            r.tau_version = v
-                .pointer("/core/metadata/version")
-                .and_then(|x| x.as_str())
-                .map(str::to_string);
-        }
+    if let Ok(text) = fs::read_to_string(card.join(CORE_JSON))
+        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
+    {
+        r.tau_version = v
+            .pointer("/core/metadata/version")
+            .and_then(|x| x.as_str())
+            .map(str::to_string);
     }
     r.settings_files = check_settings(card);
     let root = card.join(MEDIA_ROOT);

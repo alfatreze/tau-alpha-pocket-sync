@@ -12,7 +12,9 @@ use std::path::{Path, PathBuf};
 
 use tau_core::compat::{CardIndexCapability, blockers_text, card_index_capability};
 use tau_core::name_sidecar::{BIN_NAME, JSON_NAME};
-use tau_core::{card_name, name_sidecar, parse, root_prefix, scan_dir, scan_dir_plain, verify};
+use tau_core::{
+    ascii_text, card_name, name_sidecar, parse, root_prefix, scan_dir, scan_dir_plain, verify,
+};
 
 use crate::scan::MEDIA_ROOT;
 
@@ -73,6 +75,8 @@ Nothing was written. Update those cores, or use Tau Omega's \"write the cue inde
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
     pub tracks: usize,
+    /// The music files behind the tracks, except those a cue sheet divides.
+    pub files: Vec<String>,
     pub albums: usize,
     pub playlists: usize,
     /// Files the Pocket cannot open (a character outside code page 437): left out.
@@ -182,8 +186,10 @@ fn select(root: &Path) -> Result<Selection, Error> {
     let playlists = scan
         .playlists
         .iter()
-        .map(|p| {
+        .zip(playlist_names(&scan.playlists))
+        .map(|(p, name)| {
             let mut p = p.clone();
+            p.name = name;
             p.rel_ids = p
                 .rel_ids
                 .iter()
@@ -201,6 +207,33 @@ fn select(root: &Path) -> Result<Selection, Error> {
         unreachable,
         too_long,
     })
+}
+
+/// The names of the playlists: up to 63 characters, as titles have. `tau-core` 0.6.8 keeps 31, which cuts long names;
+/// its rule is repeated here with Tau Alpha's limits (`tau_library.py`), so a later `tau-core` gives the same names.
+fn playlist_names(playlists: &[tau_core::Playlist]) -> Vec<String> {
+    let mut used = BTreeSet::new();
+    playlists
+        .iter()
+        .map(|p| {
+            let (dir, file) = p.file.rsplit_once('/').unwrap_or(("", &p.file));
+            let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+            let mut base = ascii_text(stem, 63);
+            if base.is_empty() || base.eq_ignore_ascii_case("playlist") {
+                base = ascii_text(dir.rsplit('/').next().unwrap_or(""), 63);
+            }
+            if base.is_empty() {
+                base = "Playlist".into();
+            }
+            let mut name = base.clone();
+            let mut n = 2;
+            while !used.insert(name.to_lowercase()) {
+                name = format!("{} {n}", base.chars().take(60).collect::<String>());
+                n += 1;
+            }
+            name
+        })
+        .collect()
 }
 
 fn current_tracks(root: &Path) -> Option<u16> {
@@ -263,6 +296,12 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
     Ok(Plan {
         up_to_date,
         tracks: s.entries.len(),
+        files: s
+            .entries
+            .iter()
+            .filter(|e| e.marks.is_none())
+            .map(|e| e.rel.clone())
+            .collect(),
         albums: albums.len(),
         playlists: s.playlists.len(),
         unreachable: s.unreachable,
