@@ -5,6 +5,9 @@
 - **Favorites and playlists (TAU 0.9).** A new menu: make, rename, copy, reorder and delete the Pocket's playlists, find and add tracks, mark favorites, see play counts, copy a library playlist, save one as `.m3u`. Each change is saved at once with a backup on the computer, and can be undone.
 - **Lyrics (TAU 0.9).** Rebuild collects the words that are already with your music (an `.lrc` or `.txt` file next to a track, or the track's own tag) into the one file TAU's LYRICS meter reads. Nothing is downloaded. Words TAU's font cannot show are left out and counted. If no lyrics are found, a lyrics file that is already there stays.
 - **Playlist names keep up to 63 characters** (was 31).
+- **Fits Pocket Sync's window** (always 600 x 900, big buttons, no fixed-width font): lists have 6 items a page, long names are cut, facts are `Name: value` instead of columns, and the section rules are shorter.
+- **Check** lists every TAU core on the card, test builds included (it named only the released one), and shows the favorites of each. Files of cores that were removed are not mentioned.
+- **Check** no longer asks for a rebuild because of albums that have no picture a cover could be made from.
 - **Check** looks at `tau-user.bin`: a size the Pocket refuses, a damaged file, favorites that wait for a sync.
 - **Check** knows TAU 0.9's menu language files (and names missing ones) and the lyrics file.
 

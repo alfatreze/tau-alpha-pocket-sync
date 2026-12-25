@@ -15,3 +15,13 @@ pub mod track_key;
 pub mod user_state;
 
 pub use scan::{Format, Kind, Limits, Report, classify, scan};
+
+/// Everything the Check says: the scan, the covers a rebuild could make, and each TAU core's favorites. Writes nothing.
+pub fn check(card: &std::path::Path, backups: &std::path::Path) -> Report {
+    let mut r = scan(card, Limits::default());
+    if r.albums_with_cover < r.albums {
+        r.covers_to_make = covers::plan(card).ok().map(|p| p.to_make.len() as u64);
+    }
+    r.user_files = user_state::inspect(card, backups);
+    r
+}

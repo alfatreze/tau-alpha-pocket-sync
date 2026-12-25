@@ -160,7 +160,7 @@ fn an_existing_library_is_rebuilt_after_the_covers() {
     rebuild::run(dir.path()).unwrap();
     let d = run(dir.path(), &mut |_, _| {}).unwrap();
     assert_eq!(d.library_tracks, Some(4));
-    assert!(render_done(&d).contains("Library   rebuilt"));
+    assert!(render_done(&d).contains("Library: rebuilt"));
 }
 
 #[test]

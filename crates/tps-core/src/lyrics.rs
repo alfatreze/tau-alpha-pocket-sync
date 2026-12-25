@@ -66,12 +66,7 @@ pub struct Done {
 /// Whether a core on the card can show lyrics: TAU 0.9, known by its slot for `tau-user.bin` (a test build's version
 /// number does not say it).
 fn wanted(card: &Path) -> bool {
-    fs::read_dir(card.join("Cores"))
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|e| fs::read_to_string(e.path().join("data.json")).ok())
-        .any(|d| d.contains(crate::user_state::FILE_NAME))
+    crate::scan::tau_cores(card).iter().any(|c| c.2)
 }
 
 /// Looks for lyrics of `tracks` (paths under the music folder, whole files) and compares with the file on the card.
@@ -577,14 +572,14 @@ pub fn plan_lines(p: &Plan) -> Vec<String> {
     let mut o = Vec::new();
     if p.to_write {
         o.push(format!(
-            "Lyrics    {}, {} timed",
+            "Lyrics: {}, {} timed",
             plural(p.tracks as u64, "track", "tracks"),
             p.timed
         ));
     }
     if p.unshowable > 0 {
         o.push(format!(
-            "Lyrics    {} left out: letters TAU can't show",
+            "Lyrics: {} left out: letters TAU can't show",
             plural(p.unshowable as u64, "track", "tracks")
         ));
     }
@@ -594,7 +589,7 @@ pub fn plan_lines(p: &Plan) -> Vec<String> {
 pub fn done_lines(d: &Done) -> Vec<String> {
     let mut o = Vec::new();
     if let Some(n) = d.written {
-        o.push(format!("Lyrics    {}", plural(n as u64, "track", "tracks")));
+        o.push(format!("Lyrics: {}", plural(n as u64, "track", "tracks")));
     }
     if let Some(e) = &d.failed {
         o.push(format!("! Lyrics not written: {e}"));

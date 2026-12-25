@@ -14,8 +14,8 @@ pub const LYRICS_FILE: &str = "tau-lyrics.bin";
 const LANGUAGES: [&str; 12] = [
     "da", "de", "es", "fi", "fr", "it", "ja", "nl", "no", "pt", "sv", "zh",
 ];
-/// The installed stable core's descriptor, relative to the card root.
-pub const CORE_JSON: &str = "Cores/alfatreze.TAU/core.json";
+/// What every TAU core's folder under `Cores/` starts with: the release, Diagnostics, Preview and the test builds.
+const CORE_PREFIX: &str = "alfatreze.TAU";
 
 /// The meter-settings file the Pocket writes for each TAU core (data slot 11, TAU 0.7.5 and later), relative to the card root. The Pocket creates it
 /// at the first change, so a missing file is normal. `(core label, path)`.
@@ -124,8 +124,8 @@ impl Default for Limits {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
-    /// The installed stable TAU core's version, when the card has one.
-    pub tau_version: Option<String>,
+    /// Every TAU core on the card: its name ("TAU", "TAU Diagnostics", "TAU DEV 279") and version.
+    pub cores: Vec<(String, String)>,
     /// The settings files that exist, by core label (a missing file is normal and not listed).
     pub settings_files: Vec<(String, SettingsFile)>,
     /// Whether `Assets/tau/common` exists.
@@ -144,6 +144,8 @@ pub struct Report {
     pub albums: u64,
     pub albums_with_cover: u64,
     pub albums_missing_cover: Vec<String>,
+    /// How many of those a rebuild can make (the others have no picture). Filled by the caller, it reads the music files.
+    pub covers_to_make: Option<u64>,
     /// Size in bytes of `tau-library.tdb`, if present.
     pub index_bytes: Option<u64>,
     /// What the library header says (version, chapters), when the index is readable.
@@ -220,13 +222,31 @@ fn check_settings(card: &Path) -> Vec<(String, SettingsFile)> {
     out
 }
 
-/// Whether a version ("0.9.0", "0.10.1-dev.3") is 0.9 or later.
-fn has_languages(version: &str) -> bool {
-    let mut n = version
-        .trim_start_matches('v')
-        .split(['.', '-', '+'])
-        .map(|p| p.parse::<u32>().unwrap_or(0));
-    (n.next().unwrap_or(0), n.next().unwrap_or(0)) >= (0, 9)
+/// The TAU cores on the card, by name: (name, version, whether it is TAU 0.9). A test build's version number does not say
+/// the last, so it is read from the core's slot for `tau-user.bin`.
+pub fn tau_cores(card: &Path) -> Vec<(String, String, bool)> {
+    let mut out: Vec<(String, String, bool)> = fs::read_dir(card.join("Cores"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let folder = e.file_name().to_string_lossy().into_owned();
+            let rest = folder.strip_prefix(CORE_PREFIX)?;
+            if !(rest.is_empty() || rest.starts_with([' ', '_'])) {
+                return None;
+            }
+            let text = fs::read_to_string(e.path().join("core.json")).unwrap_or_default();
+            let version = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| Some(v.pointer("/core/metadata/version")?.as_str()?.to_string()))
+                .unwrap_or_default();
+            let new = fs::read_to_string(e.path().join("data.json"))
+                .is_ok_and(|d| d.contains(crate::user_state::FILE_NAME));
+            Some((format!("TAU{rest}"), version, new))
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// The number of tracks `tau-lyrics.bin` has words for; `None` when there is no such file or it is something else.
@@ -243,14 +263,9 @@ fn lyrics_entries(root: &Path) -> Option<u32> {
 /// Scans `card` (the card root). Never writes, never follows symlinks.
 pub fn scan(card: &Path, limits: Limits) -> Report {
     let mut r = Report::default();
-    if let Ok(text) = fs::read_to_string(card.join(CORE_JSON))
-        && let Ok(v) = serde_json::from_str::<serde_json::Value>(&text)
-    {
-        r.tau_version = v
-            .pointer("/core/metadata/version")
-            .and_then(|x| x.as_str())
-            .map(str::to_string);
-    }
+    let cores = tau_cores(card);
+    let new = cores.iter().any(|c| c.2);
+    r.cores = cores.into_iter().map(|(n, v, _)| (n, v)).collect();
     r.settings_files = check_settings(card);
     let root = card.join(MEDIA_ROOT);
     if !root.is_dir() {
@@ -263,7 +278,7 @@ pub fn scan(card: &Path, limits: Limits) -> Report {
         .map(|m| m.len());
     r.index_info = crate::rebuild::index_info(&root);
     r.lyrics = lyrics_entries(&root);
-    if r.tau_version.as_deref().is_some_and(has_languages) {
+    if new {
         r.languages_missing = LANGUAGES
             .iter()
             .filter(|l| !root.join(format!("tau-lang-{l}.bin")).is_file())

@@ -22,6 +22,7 @@ impl Walk {
         };
         w.put(INDEX, index);
         w.put(USER, user);
+        w.put("Cores/alfatreze.TAU/core.json", b"{}");
         w.open();
         w
     }
@@ -89,7 +90,10 @@ fn big(tracks: usize) -> Vec<u8> {
 fn a_playlist_from_nothing_to_deleted_and_back() {
     let mut w = Walk::new(LIBRARY, AFTER);
     assert_eq!(w.query(), "TAU: 3 favorites, 1 playlist");
-    w.pick(LISTS).pick(NEW).typed(" Road | trip ");
+    w.pick(LISTS)
+        .pick(NEW)
+        .pick(TYPE_NAME)
+        .typed(" Road | trip ");
     assert!(
         w.said().contains("Made Road | trip. Saved."),
         "{}",
@@ -99,7 +103,7 @@ fn a_playlist_from_nothing_to_deleted_and_back() {
     w.pick(ADD).typed("beta");
     assert!(
         w.query()
-            .starts_with("2 tracks found. Pick one to add it to Road | trip")
+            .starts_with("2 tracks found for \"beta\". Pick one to add it to Road | trip")
     );
     w.pick("2. ").pick("1. ").pick(BACK);
     let keys = |w: &Walk| w.desk().lists()[1].keys.clone();
@@ -112,7 +116,17 @@ fn a_playlist_from_nothing_to_deleted_and_back() {
     assert_eq!(keys(&w), [b]);
     w.pick(OPTIONS).pick(RENAME).typed("日本");
     assert!(w.said().starts_with("! ") && w.lists()[1].0 == "Road | trip");
-    w.pick(RENAME).typed("Été").pick(DUPLICATE).pick(BACK);
+    w.pick(RENAME).typed("beta").pick(BACK);
+    assert_eq!(
+        w.lists()[1].0,
+        "Road | trip",
+        "an old text sent again renames nothing"
+    );
+    w.pick(RENAME)
+        .typed("Été")
+        .pick(YES_RENAME)
+        .pick(DUPLICATE)
+        .pick(BACK);
     assert_eq!(
         w.lists(),
         [("Mine".into(), 3), ("Été".into(), 1), ("Été 2".into(), 1)]
@@ -173,20 +187,24 @@ fn a_search_without_a_result_can_be_left() {
 fn long_lists_have_pages_and_only_what_fits_is_added() {
     let mut w = Walk::new(&big(400), &vec![0; 131_072]);
     assert_eq!(w.query(), "TAU: 0 favorites, 0 playlists");
-    w.pick(LISTS).pick(NEW).typed("");
+    w.pick(LISTS).pick(NEW).pick("Call it Playlist 1");
     assert_eq!(w.lists(), [("Playlist 1".into(), 0)]);
     w.pick(ADD).typed("mp3");
     assert!(w.query().starts_with("400 tracks found"), "{}", w.query());
-    assert_eq!(w.items().len(), PAGE + 4);
+    assert!(w.query().contains("(page 1 of 67)"), "{}", w.query());
+    assert_eq!(w.items().len(), PAGE + 5);
     assert!(!w.items().contains(&PREV.to_string()));
-    w.pick(NEXT).pick("26. ");
-    assert!(w.items()[0].starts_with("26. "), "the page stays");
+    assert!(w.items().iter().all(|i| i.chars().count() <= WIDTH + 5));
+    w.pick(LAST);
+    assert!(w.items()[0].starts_with("397. "));
+    w.pick(FIRST).pick(NEXT).pick("7. ");
+    assert!(w.items()[0].starts_with("7. "), "the page stays");
     w.pick("+ Add the first 299, more don't fit");
     assert_eq!(w.lists()[0].1, 300);
-    assert!(w.items()[0].starts_with("276. "), "the end is shown");
+    assert!(w.items()[0].starts_with("295. "), "the end is shown");
     assert!(!w.items().contains(&NEXT.to_string()));
-    w.pick(PREV).pick("251. ").pick(REMOVE);
-    assert!(w.items()[0].starts_with("251. "));
+    w.pick(PREV).pick("289. ").pick(REMOVE);
+    assert!(w.items()[0].starts_with("289. "));
     w.pick(ADD).typed("mp3").pick("1. ").pick(BACK).pick(ADD);
     assert!(w.said().contains("full"), "{}", w.said());
 }
@@ -243,6 +261,12 @@ fn it_says_what_to_do_first() {
         "Saves/tau_dev/alfatreze.TAU DEV 1/tau-user.bin",
         &[0; 131_072],
     );
+    w.open();
+    assert!(
+        w.query().starts_with("TAU: "),
+        "a removed core is not offered"
+    );
+    w.put("Cores/alfatreze.TAU DEV 1/core.json", b"{}");
     w.open();
     assert_eq!(w.items(), ["1. TAU", "2. TAU DEV 1", BACK]);
     w.pick("2. ");

@@ -3,7 +3,7 @@
 
 use extism_pdk::*;
 use serde::Serialize;
-use tps_core::{Limits, library, mine, report, scan, user_state};
+use tps_core::{check, library, mine, report};
 
 #[derive(Clone, Serialize, ToBytes)]
 #[encoding(Json)]
@@ -102,10 +102,7 @@ pub fn handle_response(Json(msg): Json<serde_json::Value>) -> FnResult<PluginMes
         }
         CHECK => {
             say("Reading the card...");
-            let card = std::path::Path::new(CARD);
-            let mut r = scan(card, Limits::default());
-            r.user_files = user_state::inspect(card, std::path::Path::new(BACKUP));
-            say(&report::render(&r));
+            say(&report::render(&check(card, backups)));
             say(report::OMEGA_NUDGE);
             Ok(menu("Anything else?"))
         }

@@ -11,8 +11,9 @@ pub const OMEGA_NUDGE: &str = "More (convert, tags, presets): ↗ Get Tau Omega"
 /// A section heading as a visible rule (the log window of the hosts drops blank lines, so the spacing has to be drawn):
 /// `── CARD ──────────────────`.
 pub fn header(title: &str) -> String {
+    // Pocket Sync's window is 600 px wide with a proportional font: a longer rule wraps
     let used = title.chars().count() + 4;
-    format!("── {title} {}", "─".repeat(34usize.saturating_sub(used)))
+    format!("── {title} {}", "─".repeat(26usize.saturating_sub(used)))
 }
 
 /// "1 track", "3 tracks".
@@ -25,15 +26,25 @@ pub fn plural(n: u64, one: &str, many: &str) -> String {
 pub fn render(r: &Report) -> String {
     let mut card: Vec<String> = Vec::new();
     let mut todo: Vec<String> = Vec::new();
-    match &r.tau_version {
-        Some(v) => card.push(format!("TAU core  {v}")),
-        None => todo.push("! TAU not installed (Tau Omega can do it)".into()),
+    if r.cores.is_empty() {
+        todo.push("! TAU not installed (Tau Omega can do it)".into());
+    }
+    for (name, version) in &r.cores {
+        // a test build has its number in both
+        let known = name
+            .rsplit(' ')
+            .next()
+            .is_some_and(|n| version.ends_with(&format!("-dev.{n}")));
+        card.push(match version.as_str() {
+            v if known || v.is_empty() => name.clone(),
+            v => format!("{name}: {v}"),
+        });
     }
     if !r.media_root_found {
         todo.push("! No music folder: copy MP3 and FLAC albums to Assets/tau/common".into());
     } else {
         card.push(format!(
-            "Music     {} ({} MP3, {} FLAC), {}",
+            "Music: {} ({} MP3, {} FLAC), {}",
             plural(r.tracks(), "track", "tracks"),
             r.mp3,
             r.flac,
@@ -44,35 +55,43 @@ pub fn render(r: &Report) -> String {
         match r.index_bytes {
             Some(_) => card.push(match cue_index {
                 Some(i) => format!(
-                    "Library   there (v{}, {})",
+                    "Library: there (v{}, {})",
                     i.version,
                     plural(u64::from(i.chapters), "chapter", "chapters")
                 ),
-                None => "Library   there".into(),
+                None => "Library: there".into(),
             }),
             None => {
-                card.push("Library   missing".into());
+                card.push("Library: missing".into());
                 todo.push("! No library: TAU shows nothing".into());
                 fix = true;
             }
         }
         if r.albums > 0 {
-            if r.albums_with_cover >= r.albums {
-                card.push("Covers    all there".into());
+            let missing = r.albums.saturating_sub(r.albums_with_cover);
+            let makeable = r.covers_to_make.unwrap_or(missing).min(missing);
+            card.push(if missing == 0 {
+                "Covers: all there".into()
+            } else if makeable < missing {
+                format!(
+                    "Covers: {} of {} ({} no picture to make one from)",
+                    r.albums_with_cover,
+                    r.albums,
+                    plural(missing - makeable, "album has", "albums have")
+                )
             } else {
-                card.push(format!("Covers    {} of {}", r.albums_with_cover, r.albums));
+                format!("Covers: {} of {}", r.albums_with_cover, r.albums)
+            });
+            if makeable > 0 {
                 todo.push(format!(
                     "! {} no cover: slow track changes",
-                    plural(r.albums - r.albums_with_cover, "album has", "albums have")
+                    plural(makeable, "album has", "albums have")
                 ));
                 fix = true;
             }
         }
         if r.cue_files > 0 {
-            card.push(format!(
-                "Cue       {}",
-                plural(r.cue_files, "sheet", "sheets")
-            ));
+            card.push(format!("Cue: {}", plural(r.cue_files, "sheet", "sheets")));
             if cue_index.is_none() && r.index_bytes.is_some() {
                 todo.push(
                     "! cue sheets are not in the library: TAU plays those files as single tracks"
@@ -81,7 +100,7 @@ pub fn render(r: &Report) -> String {
                 fix = true;
             }
         }
-        for f in &r.user_files {
+        for f in r.user_files.iter().filter(|f| f.installed) {
             if f.state == State::Waiting {
                 todo.push(format!("! {}: favorites wait for a sync", f.core));
                 fix = true;
@@ -89,7 +108,7 @@ pub fn render(r: &Report) -> String {
         }
         if let Some(n) = r.lyrics {
             card.push(format!(
-                "Lyrics    {}",
+                "Lyrics: {}",
                 plural(u64::from(n), "track", "tracks")
             ));
         }
@@ -111,11 +130,11 @@ pub fn render(r: &Report) -> String {
             r.languages_missing.join(" ")
         ));
     }
-    for f in &r.user_files {
+    for f in r.user_files.iter().filter(|f| f.installed) {
         let who = &f.core;
         match f.state {
-            State::Current if who == "TAU" && f.has_data() => card.push(format!(
-                "Favorites {}, {} played",
+            State::Current if f.has_data() => card.push(format!(
+                "Favorites in {who}: {}, {} played",
                 f.favorites,
                 plural(f.played as u64, "track", "tracks")
             )),
@@ -123,7 +142,7 @@ pub fn render(r: &Report) -> String {
             State::Unmatched => todo.push(format!(
                 "! {who}: older favorites can't be matched to this library; TAU keeps them aside"
             )),
-            State::Newer => card.push(format!("Favorites {who}: file is from a newer TAU")),
+            State::Newer => card.push(format!("Favorites in {who}: file is from a newer TAU")),
             State::Damaged => todo.push(format!(
                 "! {who}: favorites file is damaged; TAU starts a new one"
             )),
@@ -151,11 +170,11 @@ pub fn render(r: &Report) -> String {
         match state {
             SettingsFile::Ok => {
                 if core == "TAU" {
-                    card.push("Settings  meter settings file ok".into());
+                    card.push("Settings: meter settings file ok".into());
                 }
             }
             SettingsFile::NewerVersion => {
-                card.push(format!("Settings  {who}file is from a newer TAU: ignored"))
+                card.push(format!("Settings: {who}file is from a newer TAU: ignored"))
             }
             SettingsFile::WrongSize(n) => {
                 todo.push(format!(
@@ -168,7 +187,7 @@ pub fn render(r: &Report) -> String {
         }
     }
     if r.junk > 0 {
-        card.push(format!("Stubs     {} macOS junk files", r.junk));
+        card.push(format!("Stubs: {} macOS junk files", r.junk));
     }
     if r.truncated {
         todo.push("! Scan stopped at its limit: counts are lower bounds".into());
@@ -200,7 +219,7 @@ mod tests {
 
     fn with(files: Vec<(&str, SettingsFile)>) -> String {
         let r = Report {
-            tau_version: Some("0.7.5".into()),
+            cores: vec![("TAU".into(), "0.7.5".into())],
             media_root_found: true,
             index_bytes: Some(1),
             settings_files: files.into_iter().map(|(c, s)| (c.to_string(), s)).collect(),
@@ -217,7 +236,7 @@ mod tests {
     #[test]
     fn a_good_file_is_one_card_line() {
         let t = with(vec![("TAU", SettingsFile::Ok)]);
-        assert!(t.contains("Settings  meter settings file ok"), "{t}");
+        assert!(t.contains("Settings: meter settings file ok"), "{t}");
         assert!(!t.contains('!'), "{t}");
     }
 
@@ -241,7 +260,7 @@ mod tests {
             ("TAU", SettingsFile::Ok),
             ("TAU Diagnostics", SettingsFile::Ok),
         ]);
-        assert_eq!(ok.matches("Settings  ").count(), 1, "{ok}");
+        assert_eq!(ok.matches("Settings: ").count(), 1, "{ok}");
         let bad = with(vec![("TAU Diagnostics", SettingsFile::WrongSize(5))]);
         assert!(
             bad.contains("! TAU Diagnostics: settings file is 5 bytes"),
@@ -257,7 +276,7 @@ mod tests {
     fn a_newer_file_is_a_note_not_a_problem() {
         let t = with(vec![("TAU", SettingsFile::NewerVersion)]);
         assert!(
-            t.contains("Settings  file is from a newer TAU: ignored"),
+            t.contains("Settings: file is from a newer TAU: ignored"),
             "{t}"
         );
         assert!(t.contains("ALL GOOD"), "{t}");
@@ -265,7 +284,7 @@ mod tests {
 
     fn cue_card(index: Option<crate::rebuild::IndexInfo>, sheets: u64) -> String {
         render(&Report {
-            tau_version: Some("0.8.0".into()),
+            cores: vec![("TAU".into(), "0.8.0".into())],
             media_root_found: true,
             flac: 2,
             albums: 1,
@@ -286,8 +305,8 @@ mod tests {
             }),
             3,
         );
-        assert!(t.contains("Library   there (v2, 24 chapters)"), "{t}");
-        assert!(t.contains("Cue       3 sheets"), "{t}");
+        assert!(t.contains("Library: there (v2, 24 chapters)"), "{t}");
+        assert!(t.contains("Cue: 3 sheets"), "{t}");
         assert!(!t.contains("Rebuild is off"), "{t}");
         assert!(!t.contains("not in the library"), "{t}");
     }
@@ -301,7 +320,7 @@ mod tests {
             }),
             1,
         );
-        assert!(t.contains("Cue       1 sheet\n"), "{t}");
+        assert!(t.contains("Cue: 1 sheet\n"), "{t}");
         assert!(t.contains("cue sheets are not in the library"), "{t}");
         assert!(t.contains("-> Rebuild the library"), "{t}");
     }

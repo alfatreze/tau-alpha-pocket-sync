@@ -160,9 +160,9 @@ pub fn plan_lines(p: &Plan) -> Vec<String> {
     use crate::report::plural;
     let mut o = Vec::new();
     if p.to_make.is_empty() {
-        o.push("Covers    all there".into());
+        o.push("Covers: all there".into());
     } else {
-        o.push(format!("Covers    {} to make", p.to_make.len()));
+        o.push(format!("Covers: {} to make", p.to_make.len()));
     }
     if !p.no_picture.is_empty() {
         o.push(format!(
@@ -174,10 +174,10 @@ pub fn plan_lines(p: &Plan) -> Vec<String> {
 }
 
 pub fn render_done(d: &Done) -> String {
-    let mut o = format!("  Covers    {} written\n", d.written);
+    let mut o = format!("  Covers: {} written\n", d.written);
     o.push_str(&render_failed(&d.failed));
     if let Some(n) = d.library_tracks {
-        o.push_str(&format!("  Library   rebuilt ({n} tracks)\n"));
+        o.push_str(&format!("  Library: rebuilt ({n} tracks)\n"));
     }
     o
 }

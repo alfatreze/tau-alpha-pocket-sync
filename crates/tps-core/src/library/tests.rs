@@ -97,7 +97,7 @@ fn one_run_writes_the_covers_and_the_library_and_the_library_knows_the_covers() 
     assert!(!c.join("No Picture/tau-art").exists());
     let text = render_done(&d);
     assert!(
-        text.contains("Library   2 tracks") && text.contains("Covers    1 written"),
+        text.contains("Library: 2 tracks") && text.contains("Covers: 1 written"),
         "{text}"
     );
     // Nothing is left to do: a second run writes no cover and gives the same library bytes.
@@ -245,7 +245,7 @@ fn renaming_backs_up_outside_the_card_keeps_the_original_and_lists_the_file() {
         fs::read_dir(backup.path()).unwrap().count() > 0,
         "a backup was made outside the card"
     );
-    assert!(render_done(&d).contains("Renamed   1 name"));
+    assert!(render_done(&d).contains("Renamed: 1 name"));
     let after = plan(dir.path(), &host(&dir)).unwrap();
     assert!(
         after.nothing_to_do(),

@@ -10,7 +10,7 @@ use std::path::Path;
 
 use crate::report::{header, plural};
 use crate::user_state::edit::{Desk, List, MAX_TRACKS, name_of};
-use crate::user_state::find;
+use crate::user_state::{find, installed};
 
 /// What to show next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,12 +35,17 @@ pub struct Screen {
     pub ask: Ask,
 }
 
-/// How many tracks one page lists.
-const PAGE: usize = 25;
+/// How many items one page lists. Pocket Sync's window is always 600 x 900, every item is a button of its own row, and
+/// a plugin can't change either.
+const PAGE: usize = 6;
+/// Letters of an item that fit on one row.
+const WIDTH: usize = 44;
 const PREFIX: &str = "mine";
 const BACK: &str = "↩ Back";
 const NEXT: &str = "Next page";
 const PREV: &str = "Previous page";
+const FIRST: &str = "First page";
+const LAST: &str = "Last page";
 const LISTS: &str = "Playlists";
 const FAVS: &str = "Favorites";
 const STATS: &str = "Play counts";
@@ -61,9 +66,18 @@ const DELETE: &str = "Delete";
 const REMOVE: &str = "Remove from the playlist";
 const UNFAV: &str = "Remove from favorites";
 const AGAIN: &str = "Search again";
+const TYPE_NAME: &str = "Type a name";
+const YES_RENAME: &str = "Yes, rename it";
 const YES_DELETE: &str = "Yes, delete it";
 const YES_RESTORE: &str = "Yes, go back to it";
 const NO: &str = "No";
+
+/// The files of the cores on the card. A removed core's file stays under `Saves/`, but there is nothing to edit it for.
+fn files(card: &Path) -> Vec<(String, String)> {
+    let mut all = find(card);
+    all.retain(|(_, rel)| installed(card, rel));
+    all
+}
 
 /// Is this the name of one of these menus?
 pub fn is_mine(name: &str) -> bool {
@@ -72,7 +86,7 @@ pub fn is_mine(name: &str) -> bool {
 
 /// The first menu: the core to look at, or its overview when there is only one.
 pub fn open(card: &Path, backups: &Path) -> Screen {
-    let files = find(card);
+    let files = files(card);
     match files.as_slice() {
         [] => done(vec![
             "TAU has not saved favorites on this card yet.".into(),
@@ -131,7 +145,16 @@ fn done(say: Vec<String>) -> Screen {
 fn numbered(items: impl Iterator<Item = String>, first: usize) -> impl Iterator<Item = String> {
     items
         .enumerate()
-        .map(move |(i, s)| format!("{}. {s}", first + i + 1))
+        .map(move |(i, s)| format!("{}. {}", first + i + 1, short(&s)))
+}
+
+/// Cut to one row; the number says which one it is.
+fn short(s: &str) -> String {
+    if s.chars().count() <= WIDTH {
+        return s.into();
+    }
+    let cut: String = s.chars().take(WIDTH - 1).collect();
+    format!("{}…", cut.trim_end())
 }
 
 fn picked(value: &str) -> Option<usize> {
@@ -172,7 +195,7 @@ struct Menu<'a> {
 
 impl<'a> Menu<'a> {
     fn open(card: &'a Path, backups: &Path, core: usize) -> Result<Self, String> {
-        let files = find(card);
+        let files = files(card);
         let (label, rel) = files.get(core).ok_or("That file is gone.")?;
         Ok(Menu {
             card,
@@ -236,11 +259,28 @@ impl<'a> Menu<'a> {
         if page > 0 {
             v.push(PREV.into());
         }
+        // only where there is something to jump over
+        if page > 1 {
+            v.push(FIRST.into());
+        }
+        if all.len() > first + 2 * PAGE {
+            v.push(LAST.into());
+        }
         (v, page)
+    }
+
+    /// ", page 2 of 5" for a question, nothing when there is one page.
+    fn of(n: usize, page: usize) -> String {
+        if n <= PAGE {
+            return String::new();
+        }
+        format!(" (page {} of {})", page + 1, n.div_ceil(PAGE))
     }
 
     fn turn(value: &str, page: usize) -> Option<usize> {
         match value {
+            FIRST => Some(0),
+            LAST => Some(usize::MAX),
             NEXT => Some(page + 1),
             PREV => Some(page.saturating_sub(1)),
             _ => None,
@@ -277,20 +317,26 @@ impl<'a> Menu<'a> {
     }
 
     fn lists(self) -> Screen {
-        let mut items: Vec<String> = numbered(
-            self.desk
-                .lists()
-                .iter()
-                .map(|l| format!("{} ({})", l.name, tracks(l.keys.len()))),
-            0,
-        )
-        .collect();
+        self.lists_at(0)
+    }
+
+    fn lists_at(self, page: usize) -> Screen {
+        let all: Vec<String> = self
+            .desk
+            .lists()
+            .iter()
+            .map(|l| with_count(&l.name, &tracks(l.keys.len())))
+            .collect();
+        let (mut items, page) = Self::page(&all, page);
         items.push(NEW.into());
         if !self.desk.library_lists().is_empty() {
             items.push(COPY.into());
         }
-        let query = "Your playlists. Pick one to open it".into();
-        self.choice(("lists", 0, 0, ""), query, items)
+        let query = format!(
+            "Your playlists{}. Pick one to open it",
+            Self::of(all.len(), page)
+        );
+        self.choice(("lists", 0, page, ""), query, items)
     }
 
     fn list(self, i: usize, page: usize) -> Screen {
@@ -310,9 +356,10 @@ impl<'a> Menu<'a> {
         let (mut items, page) = Self::page(&all, page);
         items.extend([ADD.into(), OPTIONS.into()]);
         let query = format!(
-            "{}: {}. Pick one to move or remove it",
+            "{}: {}{}. Pick one to move or remove it",
             l.name,
-            tracks(all.len())
+            tracks(all.len()),
+            Self::of(all.len(), page)
         );
         self.choice(("list", i, page, ""), query, items)
     }
@@ -363,14 +410,15 @@ impl<'a> Menu<'a> {
         let fits = self.desk.room(None).min(favs.len());
         if fits > 0 {
             items.push(if fits < favs.len() {
-                format!("{FAV_LIST} (the first {fits}, more don't fit)")
+                format!("{FAV_LIST} (only {fits} fit)")
             } else {
                 FAV_LIST.into()
             });
         }
         let query = format!(
-            "{}. Pick one to remove it",
-            plural(favs.len() as u64, "favorite", "favorites")
+            "{}{}. Pick one to remove it",
+            plural(favs.len() as u64, "favorite", "favorites"),
+            Self::of(favs.len(), page)
         );
         self.choice(("favs", 0, page, ""), query, items)
     }
@@ -409,13 +457,18 @@ impl<'a> Menu<'a> {
         items.push(AGAIN.into());
         let query = if target == 0 {
             format!(
-                "{} found. ★ = favorite; pick one to change it",
-                tracks(all.len())
+                "{} found for \"{text}\"{}. ★ = favorite; pick one to change it",
+                tracks(all.len()),
+                Self::of(all.len(), page)
             )
         } else {
             let lists = self.desk.lists();
             let name = lists.get(target - 1).map_or("", |l| &l.name);
-            format!("{} found. Pick one to add it to {name}", tracks(all.len()))
+            format!(
+                "{} found for \"{text}\"{}. Pick one to add it to {name}",
+                tracks(all.len()),
+                Self::of(all.len(), page)
+            )
         };
         self.choice(("hits", target, page, text), query, items)
     }
@@ -446,16 +499,15 @@ impl<'a> Menu<'a> {
         let played = self.desk.played();
         self.say.push(header("PLAY COUNTS"));
         self.say.push(format!(
-            "  Listened  {} h {} min",
+            "  Listened: {} h {} min",
             secs / 3600,
             secs / 60 % 60
         ));
-        self.say
-            .push(format!("  Played    {}", tracks(played.len())));
+        self.say.push(format!("  Played: {}", tracks(played.len())));
         for (t, n) in played.iter().take(20) {
             // the count stops at 255 in the file
             let more = if *n == u8::MAX { "+" } else { "" };
-            let line = format!("  {n:>4}{more} x  {}", self.desk.label(*t));
+            let line = format!("  {n}{more} x {}", self.desk.label(*t));
             self.say.push(line);
         }
         self.top()
@@ -480,7 +532,10 @@ impl<'a> Menu<'a> {
             })
             .collect();
         let (items, page) = Self::page(&all, page);
-        let query = "The first one is how it was before the last change".into();
+        let query = format!(
+            "The first one is how it was before the last change{}",
+            Self::of(all.len(), page)
+        );
         self.choice(("copies", 0, page, ""), query, items)
     }
 
@@ -498,27 +553,30 @@ impl<'a> Menu<'a> {
             },
             "lists" => match (value, pick) {
                 (NEW, _) => {
-                    let query = format!(
-                        "Name of the new playlist (empty: {})",
-                        self.desk.default_name()
-                    );
-                    self.text("new", 0, query)
+                    let named = format!("{CALL_IT}{}", self.desk.default_name());
+                    let query = "A new playlist".into();
+                    self.choice(("name", 0, 0, ""), query, vec![named, TYPE_NAME.into()])
                 }
-                (COPY, _) => {
-                    let items = self.library_lists();
-                    let query = "Playlists of the library (from .m3u files)".into();
-                    self.choice(("copy", 0, 0, ""), query, items)
-                }
+                (COPY, _) => self.library_page(0),
                 (_, Some(i)) => self.list(i, 0),
-                _ => self.top(),
+                _ => match Self::turn(value, b) {
+                    Some(page) => self.lists_at(page),
+                    None => self.top(),
+                },
+            },
+            "name" => match value {
+                TYPE_NAME => self.text("new", 0, "Name of the new playlist".into()),
+                _ if value.starts_with(CALL_IT) => {
+                    let name = self.desk.default_name();
+                    self.create(&name, Vec::new())
+                }
+                _ => self.lists(),
             },
             "new" => {
-                let name = if value.is_empty() {
-                    Ok(self.desk.default_name())
-                } else {
-                    name_of(value)
-                };
-                match name.and_then(|n| Ok((self.desk.create(&n, Vec::new())?, n))) {
+                if value.is_empty() {
+                    return self.lists();
+                }
+                match name_of(value).and_then(|n| Ok((self.desk.create(&n, Vec::new())?, n))) {
                     Ok((i, n)) => {
                         self.save(format!("Made {n}."));
                         self.list(i, 0)
@@ -531,7 +589,10 @@ impl<'a> Menu<'a> {
             }
             "copy" => match pick {
                 Some(i) => self.copy(i),
-                None => self.lists(),
+                None => match Self::turn(value, b) {
+                    Some(page) => self.library_page(page),
+                    None => self.lists(),
+                },
             },
             "list" => match (value, pick) {
                 (ADD, _) => {
@@ -557,12 +618,25 @@ impl<'a> Menu<'a> {
                     return self.options(a);
                 }
                 match name_of(value) {
-                    Ok(n) => self.edit(format!("Now called {n}."), |l| {
+                    // asked again, because Pocket Sync sends the text typed before when the field is left empty
+                    Ok(n) => {
+                        let query = format!("Rename it to {n}?");
+                        let items = vec![YES_RENAME.into()];
+                        self.choice(("renamed", a, 0, &n), query, items)
+                    }
+                    Err(why) => {
+                        self.say.push(format!("! {why}"));
+                        self.options(a)
+                    }
+                }
+            }
+            "renamed" => {
+                if value == YES_RENAME {
+                    self.edit(format!("Now called {rest}."), |l| {
                         if let Some(l) = l.get_mut(a) {
-                            l.name = n;
+                            l.name = rest.into();
                         }
-                    }),
-                    Err(why) => self.say.push(format!("! {why}")),
+                    });
                 }
                 self.options(a)
             }
@@ -643,19 +717,26 @@ impl<'a> Menu<'a> {
         tracks.iter().filter_map(|&t| self.desk.key(t)).collect()
     }
 
-    fn library_lists(&self) -> Vec<String> {
+    fn library_page(self, page: usize) -> Screen {
         let room = self.desk.room(None);
-        numbered(
-            self.desk.library_lists().into_iter().map(|(name, t)| {
+        let all: Vec<String> = self
+            .desk
+            .library_lists()
+            .into_iter()
+            .map(|(name, t)| {
+                let mut n = tracks(t.len());
                 if t.len() > room {
-                    format!("{name} ({}, only {room} fit)", tracks(t.len()))
-                } else {
-                    format!("{name} ({})", tracks(t.len()))
+                    n.push_str(&format!(", only {room} fit"));
                 }
-            }),
-            0,
-        )
-        .collect()
+                with_count(&name, &n)
+            })
+            .collect();
+        let (items, page) = Self::page(&all, page);
+        let query = format!(
+            "Playlists of the library (from .m3u files){}",
+            Self::of(all.len(), page)
+        );
+        self.choice(("copy", 0, page, ""), query, items)
     }
 
     /// A new playlist called `name` (or `name 2`, ...), opened.
@@ -809,6 +890,17 @@ impl<'a> Menu<'a> {
     }
 }
 
+/// "Name (12 tracks)": a long name is cut, the count stays.
+fn with_count(name: &str, count: &str) -> String {
+    let room = WIDTH.saturating_sub(count.chars().count() + 3);
+    if name.chars().count() <= room {
+        return format!("{name} ({count})");
+    }
+    let cut: String = name.chars().take(room.saturating_sub(1)).collect();
+    format!("{}… ({count})", cut.trim_end())
+}
+
+const CALL_IT: &str = "Call it ";
 const FIND: &str = "Find tracks: part of a title, artist, album or folder";
 
 #[cfg(test)]

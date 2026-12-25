@@ -178,7 +178,7 @@ fn check_is_quiet_about_a_good_settings_file_and_never_touches_it() {
     let bytes = fs::read(&file).unwrap();
     answer(&mut run, "Check the card (read only)");
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Settings  meter settings file ok"), "{log}");
+    assert!(log.contains("Settings: meter settings file ok"), "{log}");
     assert!(!log.contains("TAU will not start"), "{log}");
     assert_eq!(walk(run._card.path()), before);
     assert_eq!(fs::read(&file).unwrap(), bytes);
@@ -307,7 +307,7 @@ fn confirming_writes_the_same_library_as_the_native_build() {
     answer(&mut run, REBUILD);
     answer_to(&mut run, "confirm", "Write now");
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Library   3 tracks, 2 albums"), "{log}");
+    assert!(log.contains("Library: 3 tracks, 2 albums"), "{log}");
     let wasm = fs::read(run._card.path().join(INDEX)).expect("the plugin wrote the index");
     // The same music, built natively: the WebAssembly build must give the same bytes.
     let native = tempfile::tempdir().unwrap();
@@ -371,8 +371,8 @@ fn rebuild_includes_the_covers_and_matches_the_native_build() {
     );
     answer_to(&mut run, "confirm", "Write now");
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Library   3 tracks"), "{log}");
-    assert!(log.contains("Covers    1 written"), "{log}");
+    assert!(log.contains("Library: 3 tracks"), "{log}");
+    assert!(log.contains("Covers: 1 written"), "{log}");
     let (wasm_cover, wasm_index) = (
         fs::read(run._card.path().join(SIDECAR)).unwrap(),
         fs::read(run._card.path().join(INDEX)).unwrap(),
@@ -410,7 +410,7 @@ fn a_name_the_pocket_cannot_open_can_be_renamed_with_a_backup_in_the_host_folder
     assert!(log.contains("1 file name can't be opened"), "{log}");
     answer_to(&mut run, "confirm", "Rename 1 and write");
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Renamed   1 name"), "{log}");
+    assert!(log.contains("Renamed: 1 name"), "{log}");
     let card = run._card.path().join("Assets/tau/common/Album One");
     assert!(card.join("Lódz.mp3").is_file() && !card.join("Łódź.mp3").exists());
     assert!(
@@ -443,7 +443,7 @@ fn skipping_leaves_the_file_alone() {
     let card = run._card.path().join("Assets/tau/common/Album One");
     assert!(card.join("Łódź.mp3").is_file());
     assert!(fs::read(run._card.path().join(INDEX)).is_ok());
-    assert!(run.log.lock().unwrap().contains("Library   3 tracks"));
+    assert!(run.log.lock().unwrap().contains("Library: 3 tracks"));
 }
 
 /// A Tau core on the card the way Tau Omega's own tests mock one: a core folder with a library slot, and its ROM with the version stamp.
@@ -525,8 +525,8 @@ fn check_shows_cue_data_and_offers_the_rebuild() {
     });
     answer(&mut run, CHECK);
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Library   there (v2, 0 chapters)"), "{log}");
-    assert!(log.contains("Cue       1 sheet"), "{log}");
+    assert!(log.contains("Library: there (v2, 0 chapters)"), "{log}");
+    assert!(log.contains("Cue: 1 sheet"), "{log}");
     assert!(!log.contains("Rebuild is off"), "{log}");
 }
 
@@ -590,6 +590,7 @@ const USER: &str = "Saves/tau/alfatreze.TAU/tau-user.bin";
 fn user_card(card: &Path) {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tps-core/tests/golden/user_state");
     let common = card.join("Assets/tau/common");
+    fs::create_dir_all(card.join("Cores/alfatreze.TAU")).unwrap();
     for f in ["Alpha/01 One.mp3", "New/09 Added.mp3"] {
         fs::create_dir_all(common.join(f).parent().unwrap()).unwrap();
         fs::write(common.join(f), mp3(f, "Test", "Album")).unwrap();
@@ -605,7 +606,7 @@ fn a_rebuild_carries_the_favorites_over_inside_the_real_plugin() {
     let before = fs::read(run._card.path().join(USER)).unwrap();
     answer(&mut run, REBUILD);
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Favorites TAU: carried over"), "{log}");
+    assert!(log.contains("Favorites in TAU: carried over"), "{log}");
     assert_eq!(before, fs::read(run._card.path().join(USER)).unwrap());
     answer_to(&mut run, "confirm", "Write now");
     let log = run.log.lock().unwrap().clone();
@@ -673,7 +674,7 @@ fn a_playlist_is_made_and_undone_inside_the_real_plugin() {
     });
     let r = &mut run;
     let mut s = answer(r, "Favorites and playlists");
-    for step in ["Playlists", "+ New playlist"] {
+    for step in ["Playlists", "+ New playlist", "Type a name"] {
         s = pick(r, &s, step);
     }
     s = typed(r, &s, "Été | 24");

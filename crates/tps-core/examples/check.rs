@@ -1,6 +1,12 @@
-//! `cargo run -p tps-core --example check -- <card folder>`: prints the Check text for a folder.
+//! `cargo run -p tps-core --example check -- <card folder> [<backup folder>]`: prints the plugin's Check text for a folder.
+use std::path::Path;
+
 fn main() {
-    let card = std::env::args().nth(1).expect("usage: check <card folder>");
-    let r = tps_core::scan(std::path::Path::new(&card), tps_core::Limits::default());
-    print!("{}", tps_core::report::render(&r));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let card = Path::new(args.first().expect("usage: check <card folder>"));
+    let backups = Path::new(args.get(1).map_or("tau-backups", |s| s));
+    print!(
+        "{}",
+        tps_core::report::render(&tps_core::check(card, backups))
+    );
 }

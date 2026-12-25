@@ -174,7 +174,7 @@ pub fn render_done(d: &Done) -> String {
     let mut o = format!("{}\n", header("DONE"));
     if d.renamed > 0 {
         o.push_str(&format!(
-            "  Renamed   {}\n",
+            "  Renamed: {}\n",
             plural(d.renamed as u64, "name", "names")
         ));
     }
@@ -184,9 +184,9 @@ pub fn render_done(d: &Done) -> String {
                 o.push_str(&format!("  {line}\n"));
             }
         }
-        None => o.push_str("  Library   up to date\n"),
+        None => o.push_str("  Library: up to date\n"),
     }
-    o.push_str(&format!("  Covers    {} written\n", d.covers_written));
+    o.push_str(&format!("  Covers: {} written\n", d.covers_written));
     o.push_str(&covers::render_failed(&d.covers_failed));
     for line in user_state::done_lines(&d.user_files)
         .into_iter()

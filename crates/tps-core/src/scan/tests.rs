@@ -33,7 +33,7 @@ fn classify_by_name() {
 fn empty_card_and_missing_root() {
     let d = tempfile::tempdir().unwrap();
     let r = scan(d.path(), Limits::default());
-    assert!(!r.media_root_found && r.tau_version.is_none() && r.tracks() == 0);
+    assert!(!r.media_root_found && r.cores.is_empty() && r.tracks() == 0);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn counts_albums_covers_unsupported_and_junk() {
     touch(c, "Assets/tau/common/Mixed.m3u");
     touch(c, "Assets/tau/common/Album Three/only.wav");
     let r = scan(c, Limits::default());
-    assert_eq!(r.tau_version.as_deref(), Some("0.7.0"));
+    assert_eq!(r.cores, [("TAU".to_string(), "0.7.0".to_string())]);
     assert!(r.media_root_found && r.index_bytes == Some(1) && !r.names_sidecar);
     assert_eq!((r.mp3, r.flac, r.playlists, r.junk), (2, 1, 1, 1));
     assert_eq!(r.albums, 2, "Album Three has no playable track");
@@ -118,7 +118,7 @@ fn report_text_covers_the_important_cases() {
     let t = crate::report::render(&scan(c, Limits::default()));
     assert!(t.contains("! TAU not installed"));
     assert!(t.contains("! No library"));
-    assert!(t.contains("Covers    0 of 1"));
+    assert!(t.contains("Covers: 0 of 1"));
     assert!(t.contains("! 1 file TAU can't play (.wma)"));
     assert!(crate::report::render(&Report::default()).contains("No music folder"));
 }
@@ -233,18 +233,44 @@ fn tau_0_9_files_are_known_and_missing_languages_are_named() {
         b"TLYR\x01\0\0\0\x07\0\0\0\0\0\0\0",
     )
     .unwrap();
-    let core = dir.path().join(CORE_JSON);
-    fs::create_dir_all(core.parent().unwrap()).unwrap();
-    for (version, missing) in [
-        ("0.8.0", 0),
-        ("0.9.0", 1),
-        ("0.10.0-dev.2", 1),
-        ("1.0.0", 1),
-    ] {
+    let core = |name: &str, version: &str, slots: &str| {
+        let d = dir.path().join("Cores").join(name);
+        fs::create_dir_all(&d).unwrap();
         let json = format!(r#"{{"core":{{"metadata":{{"version":"{version}"}}}}}}"#);
-        fs::write(&core, json).unwrap();
-        let r = scan(dir.path(), Limits::default());
-        assert_eq!(r.languages_missing.len(), missing, "{version}");
-        assert_eq!((r.lyrics, r.other), (Some(7), 0));
-    }
+        fs::write(d.join("core.json"), json).unwrap();
+        fs::write(d.join("data.json"), slots).unwrap();
+    };
+    core("alfatreze.TAU", "0.8.0", "tau-library.tdb");
+    core("alfatreze.TAUTOLOGY", "9.0.0", "tau-user.bin");
+    core("alfatreze.Tau Gallery", "9.0.0", "tau-user.bin");
+    let r = scan(dir.path(), Limits::default());
+    assert_eq!(r.languages_missing.len(), 0, "0.8 has no language files");
+    assert_eq!((r.lyrics, r.other), (Some(7), 0));
+    // a test build beside it: its version number does not say 0.9, its slots do
+    core("alfatreze.TAU DEV 279", "0.8.0-dev.279", "tau-user.bin");
+    let r = scan(dir.path(), Limits::default());
+    assert_eq!(r.languages_missing, ["ja"]);
+    let text = crate::report::render(&r);
+    assert!(
+        text.contains("  TAU: 0.8.0\n  TAU DEV 279\n"),
+        "every TAU core is listed: {text}"
+    );
+}
+
+#[test]
+fn covers_nobody_can_make_are_not_a_task() {
+    let mut r = Report {
+        cores: vec![("TAU".into(), "0.8.0".into())],
+        media_root_found: true,
+        index_bytes: Some(1),
+        albums: 23,
+        albums_with_cover: 13,
+        covers_to_make: Some(0),
+        ..Report::default()
+    };
+    let text = crate::report::render(&r);
+    assert!(text.contains("13 of 23 (10 albums have no picture") && text.contains("ALL GOOD"));
+    r.covers_to_make = Some(4);
+    let text = crate::report::render(&r);
+    assert!(text.contains("4 albums have no cover") && text.contains("-> Rebuild"));
 }

@@ -20,6 +20,7 @@ impl Card {
         fs::create_dir_all(c.card.path().join(MEDIA_ROOT)).unwrap();
         c.index(index);
         c.user(USER, user);
+        fs::create_dir_all(c.card.path().join("Cores/alfatreze.TAU")).unwrap();
         c
     }
     fn index(&self, b: &[u8]) {
@@ -54,6 +55,10 @@ fn the_example_file_comes_out_byte_for_byte() {
 fn the_file_follows_the_library_and_the_old_one_is_kept_off_the_card() {
     let c = Card::new(OLD, BEFORE);
     c.user("Saves/tau_dev/alfatreze.TAU DEV 1/tau-user.bin", BEFORE);
+    // a core that was removed: moved as well, without a word
+    let gone = "Saves/tau_dev/alfatreze.TAU DEV 2/tau-user.bin";
+    c.user(gone, BEFORE);
+    fs::create_dir_all(c.card.path().join("Cores/alfatreze.TAU DEV 1")).unwrap();
     c.back_up();
     c.index(NEW);
     assert_eq!(c.state(), State::Waiting);
@@ -64,6 +69,7 @@ fn the_file_follows_the_library_and_the_old_one_is_kept_off_the_card() {
     );
     assert!(c.read(USER) == AFTER);
     assert!(c.read("Saves/tau_dev/alfatreze.TAU DEV 1/tau-user.bin") == AFTER);
+    assert!(c.read(gone) == AFTER);
     assert_eq!(c.state(), State::Current);
     assert!(c.sync().is_empty());
     let set = fs::read_dir(c.host.path().join("user-data"))
@@ -168,12 +174,13 @@ fn the_backup_folder_keeps_the_newest_twenty() {
 fn check_speaks_about_the_file_only_when_it_matters() {
     let text = |state: State| {
         crate::report::render(&crate::Report {
-            tau_version: Some("0.9.0".into()),
+            cores: vec![("TAU".into(), "0.9.0".into())],
             media_root_found: true,
             index_bytes: Some(1),
             user_files: vec![UserFile {
                 core: "TAU".into(),
                 rel: USER.into(),
+                installed: true,
                 state,
                 favorites: 3,
                 played: 1,
@@ -181,7 +188,7 @@ fn check_speaks_about_the_file_only_when_it_matters() {
             ..crate::Report::default()
         })
     };
-    assert!(text(State::Current).contains("Favorites 3, 1 track played"));
+    assert!(text(State::Current).contains("Favorites in TAU: 3, 1 track played"));
     assert!(text(State::Current).contains("ALL GOOD") && text(State::Empty).contains("ALL GOOD"));
     let waiting = text(State::Waiting);
     assert!(

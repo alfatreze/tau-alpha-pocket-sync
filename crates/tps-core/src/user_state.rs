@@ -461,6 +461,8 @@ pub struct UserFile {
     pub core: String,
     /// Relative to the card root.
     pub rel: String,
+    /// The core is on the card. A removed core's file stays; it is moved along but not talked about.
+    pub installed: bool,
     pub state: State,
     pub favorites: usize,
     pub played: usize,
@@ -497,6 +499,12 @@ pub fn find(card: &Path) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// Whether the core a file belongs to is still on the card.
+pub fn installed(card: &Path, rel: &str) -> bool {
+    let core = rel.rsplit('/').nth(1).unwrap_or_default();
+    card.join("Cores").join(core).is_dir()
 }
 
 fn kept_library(backups: &Path, build: u32) -> PathBuf {
@@ -546,6 +554,7 @@ pub fn inspect(card: &Path, backups: &Path) -> Vec<UserFile> {
     for (core, rel) in find(card) {
         let path = card.join(&rel);
         let mut f = UserFile {
+            installed: installed(card, &rel),
             core,
             rel,
             state: State::Empty,
@@ -680,11 +689,15 @@ pub fn sync(card: &Path, backups: &Path) -> Vec<Synced> {
     let mut out = Vec::new();
     for (core, rel) in find(card) {
         let path = card.join(&rel);
+        // the file of a core that was removed is moved too, but there is nobody to tell
+        let quiet = !installed(card, &rel);
         let Ok(data) = fs::read(&path) else {
-            out.push(Synced {
-                core,
-                result: Err("the file could not be read".into()),
-            });
+            if !quiet {
+                out.push(Synced {
+                    core,
+                    result: Err("the file could not be read".into()),
+                });
+            }
             continue;
         };
         let Parsed::Ok(g) = read(&data) else { continue };
@@ -699,7 +712,9 @@ pub fn sync(card: &Path, backups: &Path) -> Vec<Synced> {
             Err(Refusal::Unclear) => Err("they do not fit their old library".into()),
             Err(Refusal::NoRoom) => Err("the file is full".into()),
         };
-        out.push(Synced { core, result });
+        if !quiet {
+            out.push(Synced { core, result });
+        }
     }
     out
 }
@@ -739,12 +754,13 @@ fn what(favorites: usize, played: usize) -> String {
 pub fn plan_lines(files: &[UserFile], replaced: bool) -> Vec<String> {
     files
         .iter()
+        .filter(|f| f.installed)
         .filter_map(|f| match f.state {
             State::Waiting | State::Current
                 if f.state == State::Waiting || (replaced && f.has_data()) =>
             {
                 Some(format!(
-                    "Favorites {}: carried over ({})",
+                    "Favorites in {}: carried over ({})",
                     f.core,
                     what(f.favorites, f.played)
                 ))
@@ -766,14 +782,14 @@ pub fn done_lines(all: &[Synced]) -> Vec<String> {
             Ok(m) => {
                 if m.favorites + m.played + m.aside > 0 {
                     o.push(format!(
-                        "Favorites {}: {}",
+                        "Favorites in {}: {}",
                         s.core,
                         what(m.favorites, m.played)
                     ));
                 }
                 if m.aside > 0 {
                     o.push(format!(
-                        "          {} not on the card now: kept for when they come back",
+                        "  {} not on the card now: kept for when they come back",
                         plural(m.aside as u64, "track", "tracks")
                     ));
                 }

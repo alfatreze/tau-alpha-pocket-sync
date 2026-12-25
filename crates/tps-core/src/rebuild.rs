@@ -416,23 +416,23 @@ pub fn plan_lines(p: &Plan, skip_names: bool) -> Vec<String> {
         return o;
     }
     if p.up_to_date {
-        o.push("Library   up to date".into());
+        o.push("Library: up to date".into());
     } else {
         let now = match p.current_tracks {
             Some(n) => plural(u64::from(n), "track", "tracks"),
             None => "none".into(),
         };
         o.push(format!(
-            "Library   {now} -> {}, {}",
+            "Library: {now} -> {}, {}",
             plural(p.tracks as u64, "track", "tracks"),
             plural(p.albums as u64, "album", "albums")
         ));
     }
     if p.writes_v2 && !p.up_to_date {
-        o.push("Index     version 2 (cue sheets and chapters listed)".into());
+        o.push("Index: version 2 (cue sheets and chapters listed)".into());
     } else if !p.v1_cores.is_empty() && !p.up_to_date {
         o.push(format!(
-            "Index     plain: {} read the older index only (cue sheets stay plain files)",
+            "Index: plain: {} read the older index only (cue sheets stay plain files)",
             p.v1_cores
         ));
     }
@@ -455,13 +455,13 @@ pub fn plan_lines(p: &Plan, skip_names: bool) -> Vec<String> {
 pub fn done_lines(d: &Done) -> Vec<String> {
     use crate::report::plural;
     let mut o = vec![format!(
-        "Library   {}, {}",
+        "Library: {}, {}",
         plural(d.tracks as u64, "track", "tracks"),
         plural(d.albums as u64, "album", "albums")
     )];
     if d.name_records > 0 {
         o.push(format!(
-            "Names     {} kept",
+            "Names: {} kept",
             plural(d.name_records as u64, "original", "originals")
         ));
     }
