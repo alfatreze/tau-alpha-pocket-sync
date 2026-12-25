@@ -7,6 +7,7 @@ pub mod covers;
 pub mod library;
 pub mod lyrics;
 pub mod names;
+pub mod progress;
 pub mod rebuild;
 pub mod report;
 pub mod scan;

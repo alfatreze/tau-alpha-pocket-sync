@@ -65,7 +65,7 @@ pub struct Done {
 
 /// Whether a core on the card can show lyrics: TAU 0.9, known by its slot for `tau-user.bin` (a test build's version
 /// number does not say it).
-fn wanted(card: &Path) -> bool {
+pub fn wanted(card: &Path) -> bool {
     crate::scan::tau_cores(card).iter().any(|c| c.2)
 }
 

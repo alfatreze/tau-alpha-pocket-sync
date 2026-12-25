@@ -1,4 +1,4 @@
-//! "Rebuild the library" as the user sees it: one reviewed step that does only what is needed.
+//! "Update Library" as the user sees it: one reviewed step that does only what is needed.
 //!
 //! The name sidecar is part of the library (written with the index whenever names need it). The album covers are made
 //! first, because the index records which albums have a cover file. Files whose names the Pocket cannot open are
@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use crate::progress::{Progress, Step};
 use crate::rebuild::Error;
 use crate::report::{header, plural};
 use crate::{covers, lyrics, names, rebuild, user_state};
@@ -55,8 +56,8 @@ impl Plan {
 
 /// Reads the tags, the folders and the names and says what would be written. Writes nothing. `backups` is the
 /// plugin's folder on the computer.
-pub fn plan(card: &Path, backups: &Path) -> Result<Plan, Error> {
-    let library = rebuild::plan(card)?;
+pub fn plan(card: &Path, backups: &Path, progress: &mut Progress) -> Result<Plan, Error> {
+    let library = read(card, progress)?.plan();
     Ok(Plan {
         lyrics: lyrics::plan(card, &library.files),
         library,
@@ -64,6 +65,28 @@ pub fn plan(card: &Path, backups: &Path) -> Result<Plan, Error> {
         renames: names::plan(card)?,
         user_files: user_state::inspect(card, backups),
     })
+}
+
+fn read(card: &Path, progress: &mut Progress) -> Result<rebuild::Music, Error> {
+    progress(Step::Read, 0, 1);
+    let mut last = (0, 0);
+    let music = rebuild::read(card, &mut |done, total| {
+        last = (done, total);
+        progress(Step::Read, done, total);
+    })?;
+    // the reader does not count for every kind of card
+    if last.1 == 0 || last.0 < last.1 {
+        progress(Step::Read, 1, 1);
+    }
+    Ok(music)
+}
+
+/// A step without a count.
+fn step<T>(progress: &mut Progress, which: Step, work: impl FnOnce() -> T) -> T {
+    progress(which, 0, 1);
+    let done = work();
+    progress(which, 1, 1);
+    done
 }
 
 /// Does only what is needed. With `rename` the files with names the Pocket cannot open are renamed first, with a backup
@@ -77,37 +100,58 @@ pub fn plan(card: &Path, backups: &Path) -> Result<Plan, Error> {
 /// the card at the end, also when a step in between failed (the renames write a library of their own).
 pub fn run(
     card: &Path,
-    progress: &mut dyn FnMut(usize, usize),
+    progress: &mut Progress,
     rename: bool,
     backups: &Path,
 ) -> Result<Done, Error> {
-    let first = rebuild::plan(card)?;
+    let music = read(card, progress)?;
+    let first = music.plan();
     if first.blocked() {
         return Err(Error::Failed(rebuild::cue_blocked(&first.v1_cores)));
     }
+    let favorites = user_state::inspect(card, backups)
+        .iter()
+        .any(user_state::UserFile::has_data);
+    let kept = |which, progress: &mut Progress| {
+        if favorites {
+            progress(which, 0, 1);
+            progress(which, 1, 1);
+        }
+    };
     user_state::back_up(card, backups)?;
-    let done = write(card, progress, rename, backups);
+    kept(Step::BackUp, progress);
+    let done = write(card, music, first.up_to_date, progress, rename, backups);
     let user_files = user_state::sync(card, backups);
-    done.map(|d| Done {
+    kept(Step::Favorites, progress);
+    let done = done?;
+    Ok(Done {
         user_files,
-        lyrics: lyrics::run(card),
-        ..d
+        lyrics: if lyrics::wanted(card) {
+            step(progress, Step::Lyrics, || lyrics::run(card))
+        } else {
+            lyrics::Done::default()
+        },
+        ..done
     })
 }
 
 fn write(
     card: &Path,
-    progress: &mut dyn FnMut(usize, usize),
+    mut music: rebuild::Music,
+    mut up_to_date: bool,
+    progress: &mut Progress,
     rename: bool,
     backups: &Path,
 ) -> Result<Done, Error> {
     let mut renamed = 0;
     if rename && let Some(np) = names::plan(card)? {
-        renamed = names::run(card, &np, backups)?;
+        renamed = step(progress, Step::Names, || names::run(card, &np, backups))?;
+        music = read(card, progress)?;
+        up_to_date = music.plan().up_to_date;
     }
-    let before = rebuild::plan(card)?;
-    let (covers_written, covers_failed) = covers::write_all(card, progress)?;
-    if before.up_to_date && covers_written == 0 {
+    let (covers_written, covers_failed) =
+        covers::write_all(card, &mut |i, n| progress(Step::Covers, i, n))?;
+    if up_to_date && covers_written == 0 {
         return Ok(Done {
             renamed,
             covers_written,
@@ -117,12 +161,17 @@ fn write(
             lyrics: lyrics::Done::default(),
         });
     }
-    let library = rebuild::run(card).map_err(|e| match e {
+    let failed = |e| match e {
         Error::Failed(m) if covers_written > 0 => Error::Failed(format!(
             "{m} The {covers_written} covers made before it were kept."
         )),
         other => other,
-    })?;
+    };
+    if covers_written > 0 {
+        // the index says which albums have a cover file
+        music = read(card, progress).map_err(failed)?;
+    }
+    let library = step(progress, Step::Library, || music.write()).map_err(failed)?;
     Ok(Done {
         renamed,
         covers_written,
@@ -144,7 +193,7 @@ pub fn render_plan(p: &Plan) -> String {
         return o;
     }
     if p.nothing_to_do() {
-        return format!("{}\n  Nothing to do.\n", header("ALL GOOD"));
+        return format!("{}\n  Nothing to do.\n", header("✓ ALL GOOD"));
     }
     let mut lines = rebuild::plan_lines(&p.library, p.renames.is_some());
     lines.extend(covers::plan_lines(&p.covers));
@@ -171,7 +220,7 @@ pub fn render_plan(p: &Plan) -> String {
 }
 
 pub fn render_done(d: &Done) -> String {
-    let mut o = format!("{}\n", header("DONE"));
+    let mut o = format!("{}\n", header("✓ DONE"));
     if d.renamed > 0 {
         o.push_str(&format!(
             "  Renamed: {}\n",
@@ -186,7 +235,9 @@ pub fn render_done(d: &Done) -> String {
         }
         None => o.push_str("  Library: up to date\n"),
     }
-    o.push_str(&format!("  Covers: {} written\n", d.covers_written));
+    if d.covers_written > 0 {
+        o.push_str(&format!("  Covers: {} written\n", d.covers_written));
+    }
     o.push_str(&covers::render_failed(&d.covers_failed));
     for line in user_state::done_lines(&d.user_files)
         .into_iter()

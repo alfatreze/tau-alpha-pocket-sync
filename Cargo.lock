@@ -2461,7 +2461,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tps-core"
-version = "0.6.0-dev.3"
+version = "0.6.0-dev.4"
 dependencies = [
  "jpeg-encoder",
  "png",
@@ -2474,7 +2474,7 @@ dependencies = [
 
 [[package]]
 name = "tps-host-test"
-version = "0.6.0-dev.3"
+version = "0.6.0-dev.4"
 dependencies = [
  "extism",
  "jpeg-encoder",
@@ -2485,7 +2485,7 @@ dependencies = [
 
 [[package]]
 name = "tps-plugin"
-version = "0.6.0-dev.3"
+version = "0.6.0-dev.4"
 dependencies = [
  "extism-pdk",
  "serde",

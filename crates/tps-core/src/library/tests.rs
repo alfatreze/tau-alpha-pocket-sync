@@ -53,7 +53,7 @@ fn card() -> tempfile::TempDir {
 #[test]
 fn the_plan_shows_the_library_and_the_covers_and_writes_nothing() {
     let dir = card();
-    let p = plan(dir.path(), &host(&dir)).unwrap();
+    let p = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     assert_eq!((p.library.tracks, p.covers.to_make.len()), (2, 1));
     let text = render_plan(&p);
     assert!(
@@ -78,7 +78,11 @@ fn one_run_writes_the_covers_and_the_library_and_the_library_knows_the_covers() 
     let mut seen = Vec::new();
     let d = run(
         dir.path(),
-        &mut |i, n| seen.push((i, n)),
+        &mut |s, i, n| {
+            if s == Step::Covers {
+                seen.push((i, n));
+            }
+        },
         false,
         &host(&dir),
     )
@@ -102,7 +106,7 @@ fn one_run_writes_the_covers_and_the_library_and_the_library_knows_the_covers() 
     );
     // Nothing is left to do: a second run writes no cover and gives the same library bytes.
     let first = fs::read(c.join("tau-library.tdb")).unwrap();
-    let again = run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    let again = run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     assert_eq!(again.covers_written, 0);
     assert_eq!(first, fs::read(c.join("tau-library.tdb")).unwrap());
 }
@@ -115,7 +119,7 @@ fn a_bad_picture_does_not_stop_the_library() {
         b"not a picture",
     )
     .unwrap();
-    let d = run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    let d = run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     assert_eq!(
         (
             d.covers_written,
@@ -130,9 +134,12 @@ fn a_bad_picture_does_not_stop_the_library() {
 #[test]
 fn no_media_root_is_reported() {
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(plan(dir.path(), &host(&dir)), Err(Error::NoMediaRoot));
+    assert_eq!(
+        plan(dir.path(), &host(&dir), &mut |_, _, _| {}),
+        Err(Error::NoMediaRoot)
+    );
     assert!(matches!(
-        run(dir.path(), &mut |_, _| {}, false, &host(&dir)),
+        run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)),
         Err(Error::NoMediaRoot)
     ));
 }
@@ -140,16 +147,16 @@ fn no_media_root_is_reported() {
 #[test]
 fn a_current_library_with_every_cover_made_means_nothing_to_do() {
     let dir = card();
-    run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     let c = dir.path().join("Assets/tau/common");
     let (index, cover) = (
         fs::read(c.join("tau-library.tdb")).unwrap(),
         fs::read(c.join("With Picture/tau-art/cover_128.pal256.timg")).unwrap(),
     );
-    let p = plan(dir.path(), &host(&dir)).unwrap();
+    let p = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     assert!(p.nothing_to_do(), "{}", render_plan(&p));
     assert!(render_plan(&p).contains("Nothing to do"));
-    let d = run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    let d = run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     assert_eq!((d.covers_written, d.library.is_none()), (0, true));
     assert!(render_done(&d).contains("up to date"));
     assert_eq!(index, fs::read(c.join("tau-library.tdb")).unwrap());
@@ -167,27 +174,31 @@ fn when_only_pictures_changed_the_library_is_current_before_and_rewritten_after_
     rebuild::run(dir.path()).unwrap();
     let c = dir.path().join("Assets/tau/common");
     let before = fs::read(c.join("tau-library.tdb")).unwrap();
-    let p = plan(dir.path(), &host(&dir)).unwrap();
+    let p = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     assert!(p.library.up_to_date && !p.nothing_to_do());
     let text = render_plan(&p);
     assert!(
         text.contains("up to date") && text.contains("1 to make"),
         "{text}"
     );
-    let d = run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    let d = run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     assert_eq!(d.covers_written, 1);
     assert!(d.library.is_some());
     assert_ne!(before, fs::read(c.join("tau-library.tdb")).unwrap());
-    assert!(plan(dir.path(), &host(&dir)).unwrap().nothing_to_do());
+    assert!(
+        plan(dir.path(), &host(&dir), &mut |_, _, _| {})
+            .unwrap()
+            .nothing_to_do()
+    );
 }
 
 #[test]
 fn a_changed_track_makes_the_library_stale_again() {
     let dir = card();
-    run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     let c = dir.path().join("Assets/tau/common");
     fs::write(c.join("No Picture/02 new.mp3"), mp3("New")).unwrap();
-    let p = plan(dir.path(), &host(&dir)).unwrap();
+    let p = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     assert!(!p.library.up_to_date && !p.nothing_to_do());
 }
 
@@ -202,7 +213,7 @@ fn card_with_odd_name() -> tempfile::TempDir {
 #[test]
 fn a_name_the_pocket_cannot_open_is_offered_for_renaming_and_skipped_if_not() {
     let dir = card_with_odd_name();
-    let p = plan(dir.path(), &host(&dir)).unwrap();
+    let p = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     let n = p.renames.as_ref().expect("a rename is offered");
     assert_eq!(n.files.len(), 1);
     assert!(
@@ -217,7 +228,7 @@ fn a_name_the_pocket_cannot_open_is_offered_for_renaming_and_skipped_if_not() {
     );
     assert!(!p.nothing_to_do());
     // Without the rename choice the file is left out and untouched.
-    let d = run(dir.path(), &mut |_, _| {}, false, &host(&dir)).unwrap();
+    let d = run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     assert_eq!((d.renamed, d.library.as_ref().unwrap().tracks), (0, 2));
     assert!(
         dir.path()
@@ -230,7 +241,7 @@ fn a_name_the_pocket_cannot_open_is_offered_for_renaming_and_skipped_if_not() {
 fn renaming_backs_up_outside_the_card_keeps_the_original_and_lists_the_file() {
     let dir = card_with_odd_name();
     let backup = tempfile::tempdir().unwrap();
-    let d = run(dir.path(), &mut |_, _| {}, true, backup.path()).unwrap();
+    let d = run(dir.path(), &mut |_, _, _| {}, true, backup.path()).unwrap();
     assert_eq!(d.renamed, 1);
     let c = dir.path().join("Assets/tau/common");
     assert!(c.join("No Picture/Lódz.mp3").is_file());
@@ -246,7 +257,7 @@ fn renaming_backs_up_outside_the_card_keeps_the_original_and_lists_the_file() {
         "a backup was made outside the card"
     );
     assert!(render_done(&d).contains("Renamed: 1 name"));
-    let after = plan(dir.path(), &host(&dir)).unwrap();
+    let after = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     assert!(
         after.nothing_to_do(),
         "{} {:?} {:?}",

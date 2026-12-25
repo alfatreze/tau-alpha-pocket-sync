@@ -159,17 +159,19 @@ pub fn run(card: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Done, 
 pub fn plan_lines(p: &Plan) -> Vec<String> {
     use crate::report::plural;
     let mut o = Vec::new();
-    if p.to_make.is_empty() {
-        o.push("Covers: all there".into());
-    } else {
-        o.push(format!("Covers: {} to make", p.to_make.len()));
-    }
-    if !p.no_picture.is_empty() {
-        o.push(format!(
-            "! {} no picture: skipped",
-            plural(p.no_picture.len() as u64, "album has", "albums have")
-        ));
-    }
+    let make = match (p.to_make.len(), p.no_picture.len()) {
+        (0, 0) => "all there".into(),
+        (0, _) => "none to make".into(),
+        (n, _) => format!("{n} to make"),
+    };
+    let without = match p.no_picture.len() {
+        0 => String::new(),
+        n => format!(
+            " ({} no picture)",
+            plural(n as u64, "album has", "albums have")
+        ),
+    };
+    o.push(format!("Covers: {make}{without}"));
     o
 }
 

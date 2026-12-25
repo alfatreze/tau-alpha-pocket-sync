@@ -114,7 +114,7 @@ fn start_shows_the_menu() {
         choices,
         [
             "Check the card (read only)",
-            "Rebuild the library (shows the plan first)",
+            "Update Library",
             "↗ Get Tau Omega"
         ]
     );
@@ -136,8 +136,8 @@ fn check_reports_the_card_and_nudges_to_omega() {
     assert!(out.contains("Choice"), "the menu comes back");
     let log = run.log.lock().unwrap().clone();
     assert!(log.contains("1 track (1 MP3, 0 FLAC), 1 album"), "{log}");
-    assert!(log.contains("! No library"), "{log}");
-    assert!(log.contains("! 1 file TAU can't play (.m4a)"), "{log}");
+    assert!(log.contains("▲ No library"), "{log}");
+    assert!(log.contains("▲ 1 file TAU can't play (.m4a)"), "{log}");
     assert!(log.contains("Get Tau Omega"), "{log}");
 }
 
@@ -152,11 +152,11 @@ fn check_warns_about_a_settings_file_the_pocket_would_refuse() {
     answer(&mut run, "Check the card (read only)");
     let log = run.log.lock().unwrap().clone();
     assert!(
-        log.contains("! settings file is 8191 bytes, not 8192: TAU will not start"),
+        log.contains("▲ settings file is 8191 bytes, not 8192: TAU will not start"),
         "{log}"
     );
     assert!(
-        log.contains("-> delete Saves/tau/alfatreze.TAU/tau-meter-settings.bin"),
+        log.contains("→ delete Saves/tau/alfatreze.TAU/tau-meter-settings.bin"),
         "{log}"
     );
 }
@@ -282,7 +282,7 @@ fn music(card: &Path) {
 }
 
 const INDEX: &str = "Assets/tau/common/tau-library.tdb";
-const REBUILD: &str = "Rebuild the library (shows the plan first)";
+const REBUILD: &str = "Update Library";
 const CHECK: &str = "Check the card (read only)";
 
 #[test]
@@ -293,7 +293,7 @@ fn rebuild_shows_a_plan_and_writes_nothing_until_confirmed() {
     let v: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(v["Choice"]["name"], "confirm");
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("none -> 3 tracks, 2 albums"), "{log}");
+    assert!(log.contains("none → 3 tracks, 2 albums"), "{log}");
     assert_eq!(walk(run._card.path()), before, "the plan wrote something");
     let out = answer_to(&mut run, "confirm", "Cancel");
     assert!(out.contains("\"main\""));
@@ -378,7 +378,7 @@ fn rebuild_includes_the_covers_and_matches_the_native_build() {
     );
     let native = tempfile::tempdir().unwrap();
     music_with_covers(native.path());
-    tps_core::library::run(native.path(), &mut |_, _| {}, false, native.path()).unwrap();
+    tps_core::library::run(native.path(), &mut |_, _, _| {}, false, native.path()).unwrap();
     assert_eq!(wasm_cover, fs::read(native.path().join(SIDECAR)).unwrap());
     assert_eq!(wasm_index, fs::read(native.path().join(INDEX)).unwrap());
 }
@@ -526,7 +526,7 @@ fn check_shows_cue_data_and_offers_the_rebuild() {
     let log = run.log.lock().unwrap().clone();
     assert!(log.contains("Library: there (v2, 0 chapters)"), "{log}");
     assert!(log.contains("Cue: 1 sheet"), "{log}");
-    assert!(!log.contains("Rebuild is off"), "{log}");
+    assert!(!log.contains("Update is off"), "{log}");
 }
 
 #[test]
@@ -605,12 +605,14 @@ fn a_rebuild_carries_the_favorites_over_inside_the_real_plugin() {
     let before = fs::read(run._card.path().join(USER)).unwrap();
     answer(&mut run, REBUILD);
     let log = run.log.lock().unwrap().clone();
-    assert!(log.contains("Favorites in TAU: carried over"), "{log}");
+    assert!(log.contains("Kept in TAU: 5 favorites"), "{log}");
     assert_eq!(before, fs::read(run._card.path().join(USER)).unwrap());
     answer_to(&mut run, "confirm", "Write now");
     let log = run.log.lock().unwrap().clone();
     assert!(
-        log.contains("DONE") && !log.contains("not carried over"),
+        log.contains("✓ Carrying favorites over\n")
+            && log.contains("DONE")
+            && !log.contains("not carried over"),
         "{log}"
     );
     let common = run._card.path().join("Assets/tau/common");

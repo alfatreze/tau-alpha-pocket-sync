@@ -16,6 +16,21 @@ pub fn header(title: &str) -> String {
     format!("── {title} {}", "─".repeat(26usize.saturating_sub(used)))
 }
 
+/// The marks of a text as the log window shows them: `!` as a triangle and `->` as an arrow.
+pub fn pretty(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            let mark = line.trim_start();
+            let line = match mark.strip_prefix("! ") {
+                Some(rest) => format!("{}▲ {rest}", &line[..line.len() - mark.len()]),
+                None => line.to_string(),
+            };
+            line.replace("-> ", "→ ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// "1 track", "3 tracks".
 pub fn plural(n: u64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
@@ -113,7 +128,7 @@ pub fn render(r: &Report) -> String {
             ));
         }
         if fix {
-            todo.push("  -> Rebuild the library".into());
+            todo.push("  -> Update Library".into());
         }
         if r.unsupported_total() > 0 {
             let kinds: Vec<String> = r.unsupported.keys().map(|e| format!(".{e}")).collect();
@@ -199,7 +214,7 @@ pub fn render(r: &Report) -> String {
         }
     }
     if todo.is_empty() {
-        o.push_str(&format!("{}\n  Nothing to do.\n", header("ALL GOOD")));
+        o.push_str(&format!("{}\n  Nothing to do.\n", header("✓ ALL GOOD")));
     } else {
         o.push_str(&format!("{}\n", header("TO DO")));
         for l in &todo {
@@ -303,7 +318,7 @@ mod tests {
         );
         assert!(t.contains("Library: there (v2, 24 chapters)"), "{t}");
         assert!(t.contains("Cue: 3 sheets"), "{t}");
-        assert!(!t.contains("Rebuild is off"), "{t}");
+        assert!(!t.contains("Update is off"), "{t}");
         assert!(!t.contains("not in the library"), "{t}");
     }
 
@@ -318,6 +333,6 @@ mod tests {
         );
         assert!(t.contains("Cue: 1 sheet\n"), "{t}");
         assert!(t.contains("cue sheets are not in the library"), "{t}");
-        assert!(t.contains("-> Rebuild the library"), "{t}");
+        assert!(t.contains("-> Update Library"), "{t}");
     }
 }

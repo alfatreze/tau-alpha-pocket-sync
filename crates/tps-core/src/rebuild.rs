@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use tau_core::compat::{CardIndexCapability, blockers_text, card_index_capability};
 use tau_core::name_sidecar::{BIN_NAME, JSON_NAME};
 use tau_core::{
-    ascii_text, card_name, name_sidecar, parse, root_prefix, scan_dir, scan_dir_plain, verify,
+    ascii_text, card_name, name_sidecar, parse, root_prefix, scan_dir_plain,
+    scan_dir_with_progress, verify,
 };
 
 use crate::scan::MEDIA_ROOT;
@@ -66,7 +67,7 @@ pub fn index_info(root: &Path) -> Option<IndexInfo> {
 /// card reads index version 1 only, so the index this plugin (like Tau Omega) writes for the card is a plain one.
 pub fn cue_blocked(blockers: &str) -> String {
     format!(
-        "This library has cue or chapter data, but {blockers} read the older index only, so a rebuild would remove it. \
+        "This library has cue or chapter data, but {blockers} read the older index only, so an update would remove it. \
 Nothing was written. Update those cores, or use Tau Omega's \"write the cue index anyway\" test option."
     )
 }
@@ -159,11 +160,15 @@ struct Selection {
     too_long: Vec<String>,
 }
 
-fn select(root: &Path) -> Result<Selection, Error> {
+fn select(root: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Selection, Error> {
     let prefix = root_prefix(root).map_err(fail)?;
     let cap = card_index_capability(root);
     let scan = if cap.writes_v2() {
-        scan_dir(root, true)
+        let mut each = |p: tau_core::Progress| {
+            progress(p.done as usize, p.total as usize);
+            true
+        };
+        scan_dir_with_progress(root, true, &mut Some(&mut each))
     } else {
         scan_dir_plain(root, true)
     }
@@ -281,8 +286,35 @@ fn v1_cores_text(cap: &CardIndexCapability) -> String {
 }
 
 pub fn plan(card: &Path) -> Result<Plan, Error> {
+    Ok(read(card, &mut |_, _| {})?.plan())
+}
+
+/// The music on the card, read once: for a plan, and for writing the library it describes.
+pub struct Music {
+    root: PathBuf,
+    selection: Selection,
+}
+
+/// Reads every track (this is what takes the time). `progress(done, total)` is called after each one.
+pub fn read(card: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Music, Error> {
     let root = media_root(card)?;
-    let s = select(&root)?;
+    let selection = select(&root, progress)?;
+    Ok(Music { root, selection })
+}
+
+impl Music {
+    /// What a rebuild would do. Writes nothing.
+    pub fn plan(&self) -> Plan {
+        plan_of(&self.root, &self.selection)
+    }
+
+    /// Writes the library, see `run`. Only right after reading: what changed since is not in it.
+    pub fn write(self) -> Result<Done, Error> {
+        write(&self.root, &self.selection)
+    }
+}
+
+fn plan_of(root: &Path, s: &Selection) -> Plan {
     let albums: BTreeSet<&str> = s.entries.iter().map(|e| e.dir.as_str()).collect();
     let missing_tags = s
         .entries
@@ -292,8 +324,8 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
                 && (e.tags.contains_key("TPE1") || e.tags.contains_key("TPE2")))
         })
         .count();
-    let up_to_date = is_current(&root, &s);
-    Ok(Plan {
+    let up_to_date = is_current(root, s);
+    Plan {
         up_to_date,
         tracks: s.entries.len(),
         files: s
@@ -304,8 +336,8 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
             .collect(),
         albums: albums.len(),
         playlists: s.playlists.len(),
-        unreachable: s.unreachable,
-        too_long: s.too_long,
+        unreachable: s.unreachable.clone(),
+        too_long: s.too_long.clone(),
         missing_tags,
         notes: s
             .scan
@@ -314,19 +346,21 @@ pub fn plan(card: &Path) -> Result<Plan, Error> {
             .take(20)
             .map(|w| w.message.clone())
             .collect(),
-        current_tracks: current_tracks(&root),
-        cue_index: index_info(&root).filter(IndexInfo::has_cue_data),
+        current_tracks: current_tracks(root),
+        cue_index: index_info(root).filter(IndexInfo::has_cue_data),
         writes_v2: s.cap.writes_v2(),
         v1_cores: v1_cores_text(&s.cap),
-    })
+    }
 }
 
 /// Writes the new `tau-library.tdb` and the name sidecar. The old library is kept until the new one is read back,
 /// parsed and swapped in; a failure before the swap leaves it as it was.
 pub fn run(card: &Path) -> Result<Done, Error> {
-    let root = media_root(card)?;
-    let s = select(&root)?;
-    if index_info(&root).is_some_and(|i| i.has_cue_data()) && !s.cap.writes_v2() {
+    read(card, &mut |_, _| {})?.write()
+}
+
+fn write(root: &Path, s: &Selection) -> Result<Done, Error> {
+    if index_info(root).is_some_and(|i| i.has_cue_data()) && !s.cap.writes_v2() {
         return Err(Error::Failed(cue_blocked(&v1_cores_text(&s.cap))));
     }
     if s.entries.is_empty() {
@@ -338,15 +372,15 @@ pub fn run(card: &Path) -> Result<Done, Error> {
         tau_core::build_index_with_names(&s.entries, &s.playlists, &s.prefix, &mut Vec::new())
             .map_err(fail)?;
     let parsed = parse(&index).map_err(fail)?;
-    let missing = verify(&index, Some(&root)).map_err(fail)?;
+    let missing = verify(&index, Some(root)).map_err(fail)?;
     if !missing.is_empty() {
         return Err(Error::Failed(format!(
             "The new library does not match the files ({} missing); nothing was written.",
             missing.len()
         )));
     }
-    swap_in(&root, &index)?;
-    let outcome = name_sidecar::write_sidecar(&root, &index, &names, &BTreeMap::new());
+    swap_in(root, &index)?;
+    let outcome = name_sidecar::write_sidecar(root, &index, &names, &BTreeMap::new());
     let (name_records, name_removed) = match outcome {
         Ok(o) => (o.records, o.removed),
         Err(e) => {
@@ -410,7 +444,7 @@ pub fn plan_lines(p: &Plan, skip_names: bool) -> Vec<String> {
     let mut o = Vec::new();
     if p.blocked() {
         o.push(format!(
-            "! Library has cue data (index v2), but {} read the older index: rebuild is off",
+            "! Library has cue data (index v2), but {} read the older index: the update is off",
             p.v1_cores
         ));
         return o;

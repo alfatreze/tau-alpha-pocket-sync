@@ -4,7 +4,7 @@
 
 A small plugin for [Pocket Sync](https://github.com/neil-morrison44/pocket-sync) and pupdate that looks after the music side of a card used with **TAU**, the music player core for the Analogue Pocket ([Tau-Alpha](https://github.com/alfatreze/Tau-Alpha)).
 
-> **Status: first release, early.** **Check the card** only reads. **Rebuild the library** writes the library, the name sidecar, the album covers and the lyrics in one step, only what is needed, after you confirm. See [`docs/PLAN.md`](docs/PLAN.md) for what comes next. Tested on disposable cards under the plugin host and opened in the real Pocket Sync (Check); not tried in pupdate.
+> **Status: first release, early.** **Check the card** only reads. **Update Library** writes the library, the name sidecar, the album covers and the lyrics in one step, only what is needed, after you confirm. See [`docs/PLAN.md`](docs/PLAN.md) for what comes next. Tested on disposable cards under the plugin host and opened in the real Pocket Sync (Check); not tried in pupdate.
 
 ## What "Check the card" tells you
 * whether TAU is installed (and which version) and whether `Assets/tau/common` exists;
@@ -16,10 +16,10 @@ A small plugin for [Pocket Sync](https://github.com/neil-morrison44/pocket-sync)
 * TAU 0.9's menu languages (missing files are named) and the lyrics file;
 * which albums have no cover sidecar (`tau-art/cover_128.pal256.timg`; without one TAU decodes the embedded JPEG, which takes seconds per track);
 * files TAU cannot play (m4a, ogg, opus, wav, ...): listed and left alone;
-* cue sheets (`.cue`) and a version 2 library (cue tracks and chapters, TAU 0.8): shown. **Rebuild lists them** (as Tau Omega does) when every Tau core on the card reads index version 2; with a core that reads version 1 only (stable 0.7.5 or older) the rebuilt index is plain, and a rebuild never replaces an existing version 2 library by a plain one (it refuses and names the core);
+* cue sheets (`.cue`) and a version 2 library (cue tracks and chapters, TAU 0.8): shown. **Update Library lists them** (as Tau Omega does) when every Tau core on the card reads index version 2; with a core that reads version 1 only (stable 0.7.5 or older) the rebuilt index is plain, and a rebuild never replaces an existing version 2 library by a plain one (it refuses and names the core);
 * macOS stubs (`._*`, `.DS_Store`).
 
-## What "Rebuild the library" does
+## What "Update Library" does
 It makes the missing album covers (see below) and then writes the library, in one step with one plan.
 
 It reads the tags of the MP3 and FLAC files under `Assets/tau/common` and writes `tau-library.tdb` (the index TAU lists) and, when names need it, the name sidecar (`tau-names.json` and `tau-names.bin`, the original text behind the Pocket-safe names). It shows the plan first (tracks, albums, playlists, files it must leave out) and asks. The old library stays until the new one has been written, read back and checked. **Your music files are never renamed, moved or deleted**; a file the Pocket cannot open (a character outside code page 437, or a path over 200 bytes) is left out and listed. The index and the sidecar are made by [Tau Omega](https://github.com/alfatreze/Tau-Omega)'s `tau-core`, so the plugin and Tau Omega write the same format.
@@ -29,7 +29,7 @@ It reads the tags of the MP3 and FLAC files under `Assets/tau/common` and writes
 **Lyrics** (TAU 0.9): the words that are already with your music, an `.lrc` or `.txt` file with the track's name next to it, or the lyrics in the track's own tag, are collected into `tau-lyrics.bin` for TAU's LYRICS meter. Nothing is downloaded. Words in letters TAU cannot show (Japanese, Cyrillic, ...) are left out and counted.
 
 ## Names the Pocket can't open
-The Pocket cannot open names with letters outside code page 437 (some accents, other alphabets, emoji). A rebuild asks whether to rename those files to a plain form (`Łódź.mp3` -> `Lódz.mp3`) or skip them. Renaming keeps the original in the name sidecar, fixes playlists that point at the file, and backs up what changes to the plugin's host folder (never on the card). The rules are Tau Omega's.
+The Pocket cannot open names with letters outside code page 437 (some accents, other alphabets, emoji). Update Library asks whether to rename those files to a plain form (`Łódź.mp3` -> `Lódz.mp3`) or skip them. Renaming keeps the original in the name sidecar, fixes playlists that point at the file, and backs up what changes to the plugin's host folder (never on the card). The rules are Tau Omega's.
 
 ## Use it
 In Pocket Sync open **Plugins**, add the repository `alfatreze/tau-alpha-pocket-sync`, connect your card and run **TAU Library**. The first release is 0.1.0 (see [`CHANGELOG.md`](CHANGELOG.md)); it has not been tried in every version of Pocket Sync, and the same plugin format is meant to work in pupdate (not tested yet). Eject the card from your computer before you take it out of the reader.

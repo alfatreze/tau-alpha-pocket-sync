@@ -70,6 +70,14 @@ impl Generation {
             .find(|(i, _)| *i == id)
             .map_or_else(|| vec![0; len], |(_, p)| p.clone())
     }
+    /// How many playlists it has: their section starts with its version and that number.
+    fn playlists(&self) -> usize {
+        self.sections
+            .iter()
+            .find(|(id, p)| *id == PLST && p.first() == Some(&1))
+            .and_then(|(_, p)| p.get(1))
+            .map_or(0, |&n| n.into())
+    }
 }
 
 /// What a file holds, before looking at any library.
@@ -476,9 +484,7 @@ impl UserFile {
     }
     /// "3 favorites, 7 tracks played, 1 playlist"
     pub fn contents(&self) -> String {
-        use crate::report::plural;
-        let lists = plural(self.playlists as u64, "playlist", "playlists");
-        format!("{}, {lists}", what(self.favorites, self.played))
+        what(self.favorites, self.played, self.playlists)
     }
 }
 
@@ -591,11 +597,7 @@ pub fn inspect(card: &Path, backups: &Path) -> Vec<UserFile> {
                     favs: g.fixed(FAVS),
                     stat: g.fixed(STAT),
                 });
-                // the section starts with its version and the number of lists
-                f.playlists = (g.sections.iter())
-                    .find(|(id, p)| *id == PLST && p.first() == Some(&1))
-                    .and_then(|(_, p)| p.get(1))
-                    .map_or(0, |&n| n.into());
+                f.playlists = g.playlists();
                 libs.load(g.build);
                 match &libs.current {
                     None => State::Current,
@@ -692,6 +694,8 @@ fn prune(dir: &Path) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Synced {
     pub core: String,
+    /// Playlists made on the Pocket; they are in the file as before.
+    pub playlists: usize,
     /// `Err`: left as it was, with the reason.
     pub result: Result<Moved, String>,
 }
@@ -709,6 +713,7 @@ pub fn sync(card: &Path, backups: &Path) -> Vec<Synced> {
             if !quiet {
                 out.push(Synced {
                     core,
+                    playlists: 0,
                     result: Err("the file could not be read".into()),
                 });
             }
@@ -727,7 +732,11 @@ pub fn sync(card: &Path, backups: &Path) -> Vec<Synced> {
             Err(Refusal::NoRoom) => Err("the file is full".into()),
         };
         if !quiet {
-            out.push(Synced { core, result });
+            out.push(Synced {
+                core,
+                playlists: g.playlists(),
+                result,
+            });
         }
     }
     out
@@ -755,13 +764,18 @@ fn put(path: &Path, new: &[u8], bank: usize) -> std::io::Result<()> {
     Ok(())
 }
 
-fn what(favorites: usize, played: usize) -> String {
+fn what(favorites: usize, played: usize, playlists: usize) -> String {
     use crate::report::plural;
-    format!(
+    let mut o = format!(
         "{}, {} played",
         plural(favorites as u64, "favorite", "favorites"),
         plural(played as u64, "track", "tracks")
-    )
+    );
+    if playlists > 0 {
+        o.push_str(", ");
+        o.push_str(&plural(playlists as u64, "playlist", "playlists"));
+    }
+    o
 }
 
 /// What a rebuild will do with the files. `replaced`: the library itself will change.
@@ -773,11 +787,7 @@ pub fn plan_lines(files: &[UserFile], replaced: bool) -> Vec<String> {
             State::Waiting | State::Current
                 if f.state == State::Waiting || (replaced && f.has_data()) =>
             {
-                Some(format!(
-                    "Favorites in {}: carried over ({})",
-                    f.core,
-                    f.contents()
-                ))
+                Some(format!("Kept in {}: {}", f.core, f.contents()))
             }
             State::Unmatched => Some(format!(
                 "! {}: favorites stay as they are, their old library is not known",
@@ -794,11 +804,11 @@ pub fn done_lines(all: &[Synced]) -> Vec<String> {
     for s in all {
         match &s.result {
             Ok(m) => {
-                if m.favorites + m.played + m.aside > 0 {
+                if m.favorites + m.played + m.aside + s.playlists > 0 {
                     o.push(format!(
-                        "Favorites in {}: {}",
+                        "Kept in {}: {}",
                         s.core,
-                        what(m.favorites, m.played)
+                        what(m.favorites, m.played, s.playlists)
                     ));
                 }
                 if m.aside > 0 {

@@ -153,7 +153,7 @@ fn a_backup_that_cannot_be_made_stops_the_rebuild() {
 #[test]
 fn a_whole_rebuild_with_no_music_left_to_list_changes_nothing() {
     let c = Card::new(NEW, AFTER);
-    let r = crate::library::run(c.card.path(), &mut |_, _| {}, false, c.host.path());
+    let r = crate::library::run(c.card.path(), &mut |_, _, _| {}, false, c.host.path());
     assert!(r.is_err());
     assert!(c.read(USER) == AFTER);
 }
@@ -192,9 +192,7 @@ fn check_speaks_about_the_file_only_when_it_matters() {
     assert!(text(State::Current).contains("Kept in TAU: 3 favorites, 1 track played, 2 playlists"));
     assert!(text(State::Current).contains("ALL GOOD") && text(State::Empty).contains("ALL GOOD"));
     let waiting = text(State::Waiting);
-    assert!(
-        waiting.contains("favorites wait for a sync") && waiting.contains("-> Rebuild the library")
-    );
+    assert!(waiting.contains("favorites wait for a sync") && waiting.contains("-> Update Library"));
     let size = text(State::WrongSize(5));
     assert!(
         size.contains("5 bytes, not 131072") && size.contains(&format!("-> delete {USER}")),

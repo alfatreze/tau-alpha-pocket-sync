@@ -1,9 +1,11 @@
 # Changelog
 
 ## Not released yet
+- **Rebuild the library is now called Update Library.** It does the same: shows what it will do, asks, and writes only what is needed.
 - **A rebuild keeps your favorites, statistics and the playlists made on the Pocket (TAU 0.9).** TAU keeps them by track number, and a rebuild changes the numbers. Rebuild now moves them to the new library for every TAU core on the card, together with what TAU recorded while it waited. Values of tracks that are gone stay in the file for when they come back (up to 300 tracks). The files and the old library are copied to the plugin's folder on the computer first; if that copy fails, nothing is written.
 - **Lyrics (TAU 0.9).** Rebuild collects the words that are already with your music (an `.lrc` or `.txt` file next to a track, or the track's own tag) into the one file TAU's LYRICS meter reads. Nothing is downloaded. Words TAU's font cannot show are left out and counted. If no lyrics are found, a lyrics file that is already there stays.
 - **Playlist names keep up to 63 characters** (was 31).
+- **You see it work:** reading the music and making covers draw a sound wave that grows with the work, and each step gets a tick. An update reads the music once instead of three times (twice when it makes covers).
 - **Fits Pocket Sync's window** (always 600 x 900, big buttons, no fixed-width font): facts are `Name: value` instead of columns, and the section rules are shorter.
 - **Check** lists every TAU core on the card, test builds included (it named only the released one) and what each keeps (favorites, tracks played, playlists). Files of cores that were removed are not mentioned.
 - **Check** no longer asks for a rebuild because of albums that have no picture a cover could be made from.

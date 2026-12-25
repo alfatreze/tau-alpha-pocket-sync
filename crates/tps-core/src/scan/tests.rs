@@ -272,5 +272,5 @@ fn covers_nobody_can_make_are_not_a_task() {
     assert!(text.contains("13 of 23 (10 albums have no picture") && text.contains("ALL GOOD"));
     r.covers_to_make = Some(4);
     let text = crate::report::render(&r);
-    assert!(text.contains("4 albums have no cover") && text.contains("-> Rebuild"));
+    assert!(text.contains("4 albums have no cover") && text.contains("-> Update Library"));
 }

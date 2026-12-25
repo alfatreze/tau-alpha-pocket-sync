@@ -3,7 +3,7 @@
 
 use extism_pdk::*;
 use serde::Serialize;
-use tps_core::{check, library, report};
+use tps_core::{check, library, progress::Drawing, report};
 
 #[derive(Clone, Serialize, ToBytes)]
 #[encoding(Json)]
@@ -28,21 +28,25 @@ mod host {
     }
 
     /// print_msg is a print, not a println: the plugin owns its newlines.
-    pub fn say(msg: &str) {
+    pub fn print(text: &str) {
         unsafe {
-            let _ = print_msg(&format!("{msg}\n"));
+            let _ = print_msg(text);
         }
+    }
+
+    pub fn say(msg: &str) {
+        print(&format!("{}\n", tps_core::report::pretty(msg)));
     }
 
     pub fn open(url: &str) -> Result<(), Error> {
         unsafe { open_url(url) }
     }
 }
-use host::{open, say};
+use host::{open, print, say};
 
 const CARD: &str = "pocket";
 const CHECK: &str = "Check the card (read only)";
-const REBUILD: &str = "Rebuild the library (shows the plan first)";
+const REBUILD: &str = "Update Library";
 const WRITE: &str = "Write now";
 const SKIP: &str = "Skip those files and write";
 const CANCEL: &str = "Cancel";
@@ -125,8 +129,14 @@ fn confirm_menu(renames: usize) -> PluginMessage {
 
 /// Reads the tags, folders and names and shows what a rebuild would do; nothing is written.
 fn rebuild_plan() -> PluginMessage {
-    say("Reading the card...");
-    match library::plan(std::path::Path::new(CARD), std::path::Path::new(BACKUP)) {
+    let mut drawing = Drawing::new(print);
+    let plan = library::plan(
+        std::path::Path::new(CARD),
+        std::path::Path::new(BACKUP),
+        &mut |step, done, total| drawing.at(step, done, total),
+    );
+    drawing.close();
+    match plan {
         Ok(p) => {
             say(&library::render_plan(&p));
             if p.library.tracks == 0 {
@@ -153,18 +163,17 @@ fn confirmed(value: &str) -> PluginMessage {
         say("Nothing written.");
         return menu("Anything else?");
     }
-    say("Writing. Keep the card in...");
-    let mut progress = |done: usize, total: usize| {
-        if done == total || done.is_multiple_of(10) {
-            say(&format!("  cover {done}/{total}"));
-        }
-    };
-    match library::run(
+    say(&report::header("UPDATING"));
+    say("  Keep the card in.");
+    let mut drawing = Drawing::new(print);
+    let done = library::run(
         std::path::Path::new(CARD),
-        &mut progress,
+        &mut |step, done, total| drawing.at(step, done, total),
         rename,
         std::path::Path::new(BACKUP),
-    ) {
+    );
+    drawing.close();
+    match done {
         Ok(d) => {
             say(&library::render_done(&d));
             say("Eject the card before removing it.");
