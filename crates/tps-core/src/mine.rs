@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use crate::report::{header, plural};
-use crate::user_state::edit::{Desk, List, MAX_TRACKS, name_of};
+use crate::user_state::edit::{Desk, List, name_of};
 use crate::user_state::{find, installed};
 
 /// What to show next.
@@ -53,7 +53,12 @@ const UNDO: &str = "Undo, or go back to an earlier state";
 const NEW: &str = "+ New playlist";
 const COPY: &str = "+ Copy a playlist of the library";
 const ADD: &str = "+ Add tracks";
-const OPTIONS: &str = "Rename, copy, move, export, delete";
+const OPTIONS: &str = "Rename, delete, more";
+const DONE: &str = "Done";
+const ALBUMS: &str = "Albums";
+const ARTISTS: &str = "Artists";
+const FROM_FAVS: &str = "Your favorites";
+const SEARCH: &str = "Search";
 const FAV_LIST: &str = "Make a playlist of them";
 const RENAME: &str = "Rename";
 const DUPLICATE: &str = "Make a copy";
@@ -237,6 +242,19 @@ impl<'a> Menu<'a> {
         }
     }
 
+    /// A question without a Back item.
+    fn ask(self, at: (&str, usize, usize, &str), query: String, items: Vec<&str>) -> Screen {
+        let choices = items.into_iter().map(String::from).collect();
+        Screen {
+            ask: Ask::Choice {
+                name: self.name(at.0, at.1, at.2, at.3),
+                query,
+                choices,
+            },
+            say: self.say,
+        }
+    }
+
     fn text(self, view: &str, a: usize, query: String) -> Screen {
         Screen {
             ask: Ask::Text {
@@ -332,10 +350,14 @@ impl<'a> Menu<'a> {
         if !self.desk.library_lists().is_empty() {
             items.push(COPY.into());
         }
-        let query = format!(
-            "Your playlists{}. Pick one to open it",
-            Self::of(all.len(), page)
-        );
+        let query = if all.is_empty() {
+            "No playlists yet. Make one:".into()
+        } else {
+            format!(
+                "Your playlists{}. Pick one to open it",
+                Self::of(all.len(), page)
+            )
+        };
         self.choice(("lists", 0, page, ""), query, items)
     }
 
@@ -355,12 +377,16 @@ impl<'a> Menu<'a> {
             .collect();
         let (mut items, page) = Self::page(&all, page);
         items.extend([ADD.into(), OPTIONS.into()]);
-        let query = format!(
-            "{}: {}{}. Pick one to move or remove it",
-            l.name,
-            tracks(all.len()),
-            Self::of(all.len(), page)
-        );
+        let query = if all.is_empty() {
+            format!("{} is empty", l.name)
+        } else {
+            format!(
+                "{}: {}{}. Pick one to move or remove it",
+                l.name,
+                tracks(all.len()),
+                Self::of(all.len(), page)
+            )
+        };
         self.choice(("list", i, page, ""), query, items)
     }
 
@@ -415,82 +441,150 @@ impl<'a> Menu<'a> {
                 FAV_LIST.into()
             });
         }
-        let query = format!(
-            "{}{}. Pick one to remove it",
-            plural(favs.len() as u64, "favorite", "favorites"),
-            Self::of(favs.len(), page)
-        );
+        let query = if favs.is_empty() {
+            "No favorites yet".into()
+        } else {
+            format!(
+                "{}{}. Pick one to remove it",
+                plural(favs.len() as u64, "favorite", "favorites"),
+                Self::of(favs.len(), page)
+            )
+        };
         self.choice(("favs", 0, page, ""), query, items)
     }
 
-    /// Search results. `target`: 0 = favorites, else playlist `target - 1`.
-    fn hits(self, target: usize, page: usize, text: &str) -> Screen {
-        let found = self.desk.find(text);
-        if text.trim().is_empty() {
-            return self.after_search(target);
+    /// Where to add tracks from. `target`, here and below: 0 = favorites, else playlist `target - 1`.
+    fn sources(self, target: usize) -> Screen {
+        let mut items = vec![ALBUMS, ARTISTS];
+        if target > 0 && !self.desk.favorites().is_empty() {
+            items.push(FROM_FAVS);
         }
+        items.extend([SEARCH, DONE]);
+        let query = format!("Add tracks to {} from:", self.target(target));
+        self.ask(("add", target, 0, ""), query, items)
+    }
+
+    fn target(&self, target: usize) -> String {
+        match target {
+            0 => "your favorites".into(),
+            t => {
+                let lists = self.desk.lists();
+                lists
+                    .get(t - 1)
+                    .map_or_else(String::new, |l| l.name.clone())
+            }
+        }
+    }
+
+    fn groups(self, target: usize, artists: bool, page: usize) -> Screen {
+        let all: Vec<String> = self
+            .desk
+            .groups(artists)
+            .iter()
+            .map(|(_, name, t)| with_count(name, &t.len().to_string()))
+            .collect();
+        let (mut items, page) = Self::page(&all, page);
+        items.push(DONE.into());
+        let (view, what) = if artists {
+            ("artists", plural(all.len() as u64, "artist", "artists"))
+        } else {
+            ("albums", plural(all.len() as u64, "album", "albums"))
+        };
+        let query = format!(
+            "{what}{}. Pick one to see its tracks",
+            Self::of(all.len(), page)
+        );
+        self.choice((view, target, page, ""), query, items)
+    }
+
+    /// The tracks a source stands for, and what to call it: `f` the favorites, `a3` an album, `r3` an artist, `?words` a search.
+    fn source(&self, from: &str) -> (Vec<usize>, String) {
+        let rest = from.get(1..).unwrap_or_default();
+        match from.chars().next() {
+            Some('?') => (self.desk.find(rest), format!("\"{rest}\"")),
+            Some('f') => (self.desk.favorites(), "Your favorites".into()),
+            Some(kind @ ('a' | 'r')) => self
+                .desk
+                .groups(kind == 'r')
+                .into_iter()
+                .find(|g| g.0.to_string() == rest)
+                .map(|g| (g.2, g.1))
+                .unwrap_or_default(),
+            _ => Default::default(),
+        }
+    }
+
+    /// Which of `found` are in the target already.
+    fn chosen(&self, target: usize, found: &[usize]) -> Vec<bool> {
+        if target == 0 {
+            return found.iter().map(|&t| self.desk.is_favorite(t)).collect();
+        }
+        let lists = self.desk.lists();
+        let keys = lists.get(target - 1).map_or(&[][..], |l| &l.keys[..]);
+        let has = |t: usize| self.desk.key(t).is_some_and(|k| keys.contains(&k));
+        found.iter().map(|&t| has(t)).collect()
+    }
+
+    /// Tracks to pick from, those in the target ticked; picking one switches it on or off.
+    fn hits(self, target: usize, page: usize, from: &str) -> Screen {
+        let (found, what) = self.source(from);
+        let search = from.starts_with('?');
         if found.is_empty() {
-            let query = format!("Nothing found for \"{text}\"");
-            return self.choice(("hits", target, 0, text), query, vec![AGAIN.into()]);
+            let query = format!("Nothing found for {what}");
+            let items = if search {
+                vec![AGAIN.into()]
+            } else {
+                Vec::new()
+            };
+            return self.choice(("hits", target, 0, from), query, items);
         }
+        let on = self.chosen(target, &found);
         let all: Vec<String> = found
             .iter()
-            .map(|&t| {
-                let (_, _, album) = self.desk.words(t);
-                let star = if target == 0 && self.desk.is_favorite(t) {
-                    "★ "
-                } else {
-                    ""
+            .zip(&on)
+            .map(|(&t, &on)| {
+                let label = match from.starts_with('a') {
+                    true => self.desk.words(t).0,
+                    false => self.desk.label(t),
                 };
-                let album = if album.is_empty() {
-                    album
-                } else {
-                    format!(" ({album})")
-                };
-                format!("{star}{}{album}", self.desk.label(t))
+                format!("{}{label}", if on { TICK } else { "" })
             })
             .collect();
         let (mut items, page) = Self::page(&all, page);
-        if let Some(all) = self.add_all(target, &found) {
-            items.push(all);
+        items.extend(self.add_all(target, &found, &on));
+        if search {
+            items.push(AGAIN.into());
         }
-        items.push(AGAIN.into());
-        let query = if target == 0 {
-            format!(
-                "{} found for \"{text}\"{}. ★ = favorite; pick one to change it",
-                tracks(all.len()),
-                Self::of(all.len(), page)
-            )
-        } else {
-            let lists = self.desk.lists();
-            let name = lists.get(target - 1).map_or("", |l| &l.name);
-            format!(
-                "{} found for \"{text}\"{}. Pick one to add it to {name}",
-                tracks(all.len()),
-                Self::of(all.len(), page)
-            )
-        };
-        self.choice(("hits", target, page, text), query, items)
+        items.push(DONE.into());
+        let query = format!(
+            "{}{}. Pick tracks to add them; ✓ = in {}, pick again to remove",
+            short(&what),
+            Self::of(all.len(), page),
+            self.target(target)
+        );
+        self.choice(("hits", target, page, from), query, items)
     }
 
     /// "Add all 12", only when it would do something; it says so when fewer fit.
-    fn add_all(&self, target: usize, found: &[usize]) -> Option<String> {
-        if target == 0 {
-            let n = found.iter().filter(|&&t| !self.desk.is_favorite(t)).count();
-            return (n > 1).then(|| format!("+ Make all {} favorites", tracks(found.len())));
-        }
-        let fits = self.desk.room(Some(target - 1)).min(found.len());
+    fn add_all(&self, target: usize, found: &[usize], on: &[bool]) -> Option<String> {
+        let new = on.iter().filter(|&&on| !on).count();
+        let fits = match target {
+            0 => new,
+            t => self.desk.room(Some(t - 1)).min(new),
+        };
         match fits {
             _ if found.len() < 2 || fits == 0 => None,
-            _ if fits < found.len() => Some(format!("+ Add the first {fits}, more don't fit")),
-            _ => Some(format!("+ Add all {fits}")),
+            _ if fits < new => Some(format!("+ Add the first {fits}, more don't fit")),
+            _ if new < found.len() => Some(format!("+ Add the other {new}")),
+            _ => Some(format!("+ Add all {new}")),
         }
     }
 
-    fn after_search(self, target: usize) -> Screen {
+    /// Done adding.
+    fn added(self, target: usize) -> Screen {
         match target {
             0 => self.favorites(0),
-            t => self.list(t - 1, usize::MAX),
+            t => self.list(t - 1, 0),
         }
     }
 
@@ -568,7 +662,16 @@ impl<'a> Menu<'a> {
                 TYPE_NAME => self.text("new", 0, "Name of the new playlist".into()),
                 _ if value.starts_with(CALL_IT) => {
                     let name = self.desk.default_name();
-                    self.create(&name, Vec::new())
+                    match self.desk.create(&name, Vec::new()) {
+                        Ok(i) => {
+                            self.save(format!("Made {name}."));
+                            self.sources(i + 1)
+                        }
+                        Err(why) => {
+                            self.say.push(format!("! {why}"));
+                            self.lists()
+                        }
+                    }
                 }
                 _ => self.lists(),
             },
@@ -579,7 +682,7 @@ impl<'a> Menu<'a> {
                 match name_of(value).and_then(|n| Ok((self.desk.create(&n, Vec::new())?, n))) {
                     Ok((i, n)) => {
                         self.save(format!("Made {n}."));
-                        self.list(i, 0)
+                        self.sources(i + 1)
                     }
                     Err(why) => {
                         self.say.push(format!("! {why}"));
@@ -597,12 +700,10 @@ impl<'a> Menu<'a> {
             "list" => match (value, pick) {
                 (ADD, _) => {
                     if self.desk.room(Some(a)) == 0 {
-                        self.say.push(format!(
-                            "It is full: a playlist holds {MAX_TRACKS} tracks, and all together have a limit too."
-                        ));
+                        self.say.push(FULL.into());
                         return self.list(a, b);
                     }
-                    self.text("find", a + 1, FIND.into())
+                    self.sources(a + 1)
                 }
                 (OPTIONS, _) => self.options(a),
                 (_, Some(at)) => self.entry(a, at),
@@ -652,7 +753,7 @@ impl<'a> Menu<'a> {
                 self.lists()
             }
             "favs" => match (value, pick) {
-                (ADD, _) => self.text("find", 0, FIND.into()),
+                (ADD, _) => self.sources(0),
                 (_, Some(i)) => match self.desk.favorites().get(i) {
                     Some(&t) => {
                         let query = self.desk.label(t);
@@ -677,7 +778,30 @@ impl<'a> Menu<'a> {
                 }
                 self.favorites(b)
             }
-            "find" => self.hits(a, 0, value),
+            "add" => match value {
+                ALBUMS => self.groups(a, false, 0),
+                ARTISTS => self.groups(a, true, 0),
+                FROM_FAVS => self.hits(a, 0, "f"),
+                SEARCH => self.text("find", a, FIND.into()),
+                _ => self.added(a),
+            },
+            "albums" | "artists" => {
+                let artists = view == "artists";
+                if let Some(page) = Self::turn(value, b) {
+                    return self.groups(a, artists, page);
+                }
+                let hit = pick.and_then(|i| self.desk.groups(artists).get(i).map(|g| g.0));
+                match hit {
+                    Some(id) => {
+                        let from = format!("{}{id}", if artists { 'r' } else { 'a' });
+                        self.hits(a, 0, &from)
+                    }
+                    None if value == DONE => self.added(a),
+                    None => self.sources(a),
+                }
+            }
+            "find" if value.is_empty() => self.sources(a),
+            "find" => self.hits(a, 0, &format!("?{value}")),
             "hits" => self.hits_answer(a, b, rest, value),
             "copies" => match pick.and_then(|i| self.desk.copies().get(i).cloned()) {
                 Some(c) => {
@@ -841,52 +965,71 @@ impl<'a> Menu<'a> {
         }
     }
 
-    fn hits_answer(mut self, target: usize, page: usize, text: &str, value: &str) -> Screen {
-        if value == AGAIN {
-            return self.text("find", target, FIND.into());
-        }
+    fn hits_answer(mut self, target: usize, page: usize, from: &str, value: &str) -> Screen {
         if let Some(page) = Self::turn(value, page) {
-            return self.hits(target, page, text);
+            return self.hits(target, page, from);
         }
-        let found = self.desk.find(text);
-        let all = value.starts_with("+ ");
-        let one = picked(value).and_then(|i| found.get(i).copied());
+        match value {
+            AGAIN => return self.text("find", target, FIND.into()),
+            DONE => return self.added(target),
+            _ => {}
+        }
+        let (found, _) = self.source(from);
+        let on = self.chosen(target, &found);
+        let one = picked(value).filter(|&i| i < found.len());
+        let change: Vec<usize> = match one {
+            Some(i) => vec![found[i]],
+            None if value.starts_with("+ ") => (found.iter().zip(&on))
+                .filter(|(_, on)| !**on)
+                .map(|(&t, _)| t)
+                .collect(),
+            None => return self.back_from(target, from),
+        };
+        let remove = one.is_some_and(|i| on[i]);
+        let what = |n: usize| match change[..] {
+            [t] => self.desk.label(t),
+            _ => tracks(n),
+        };
+        let done = if remove { "Removed" } else { "Added" };
         if target == 0 {
-            if all {
-                for &t in &found {
-                    self.desk.set_favorite(t, true);
-                }
-                self.save(format!("{} are favorites.", tracks(found.len())));
-            } else if let Some(t) = one {
-                let on = !self.desk.is_favorite(t);
-                self.desk.set_favorite(t, on);
-                let is = if on { "is" } else { "is not" };
-                self.save(format!("{} {is} a favorite.", self.desk.label(t)));
-            } else {
-                return self.after_search(target);
+            let say = format!("{done} {}.", what(change.len()));
+            for &t in &change {
+                self.desk.set_favorite(t, !remove);
             }
-            return self.hits(target, page, text);
+            self.save(say);
+            return self.hits(target, page, from);
         }
         let list = target - 1;
-        let add = match (all, one) {
-            (true, _) => &found[..self.desk.room(Some(list)).min(found.len())],
-            (_, Some(t)) => &[t][..],
-            _ => return self.after_search(target),
-        };
-        let keys = self.keys(add);
-        let what = match add {
-            [t] => format!("Added {}.", self.desk.label(*t)),
-            _ => format!("Added {}.", tracks(add.len())),
-        };
-        self.edit(what, |l| {
-            if let Some(l) = l.get_mut(list) {
+        let mut keys = self.keys(&change);
+        if !remove {
+            keys.truncate(self.desk.room(Some(list)));
+            if keys.is_empty() {
+                self.say.push(FULL.into());
+                return self.hits(target, page, from);
+            }
+        }
+        let say = format!("{done} {}.", what(keys.len()));
+        self.edit(say, |l| {
+            let Some(l) = l.get_mut(list) else { return };
+            if !remove {
                 l.keys.extend(keys);
+            } else if let Some(at) = l.keys.iter().rposition(|k| keys.contains(k)) {
+                // the last one, when it is in there twice
+                l.keys.remove(at);
             }
         });
-        if all {
-            return self.after_search(target);
+        self.hits(target, page, from)
+    }
+
+    /// Back to where the source was picked, on its page.
+    fn back_from(self, target: usize, from: &str) -> Screen {
+        let artists = from.starts_with('r');
+        if !artists && !from.starts_with('a') {
+            return self.sources(target);
         }
-        self.hits(target, page, text)
+        let groups = self.desk.groups(artists);
+        let at = groups.iter().position(|g| from[1..] == g.0.to_string());
+        self.groups(target, artists, at.unwrap_or(0) / PAGE)
     }
 }
 
@@ -900,6 +1043,8 @@ fn with_count(name: &str, count: &str) -> String {
     format!("{}… ({count})", cut.trim_end())
 }
 
+const TICK: &str = "✓ ";
+const FULL: &str = "It is full: a playlist holds 300 tracks, and all together have a limit too.";
 const CALL_IT: &str = "Call it ";
 const FIND: &str = "Find tracks: part of a title, artist, album or folder";
 

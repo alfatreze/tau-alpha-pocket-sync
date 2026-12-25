@@ -30,8 +30,8 @@ It reads the tags of the MP3 and FLAC files under `Assets/tau/common` and writes
 
 ## Favorites and playlists (TAU 0.9)
 What you marked and made on the Pocket, on the computer: **Favorites and playlists** in the menu.
-* **Playlists:** make, rename, copy, reorder and delete them; find tracks by title, artist, album or folder and add one or all; move and remove tracks. Copy a playlist of the library (from an `.m3u` file) to edit it on the Pocket, or save one of yours as an `.m3u` file on the card.
-* **Favorites:** find tracks and mark or unmark them, or make a playlist of them.
+* **Playlists:** make, rename, copy, reorder and delete them; add music from your albums, artists or favorites, or search by title, artist, album or folder. Pick a track to add it (✓), pick it again to take it out, or add all at once; move and remove tracks. Copy a playlist of the library (from an `.m3u` file) to edit it on the Pocket, or save one of yours as an `.m3u` file on the card.
+* **Favorites:** pick tracks the same way and mark or unmark them, or make a playlist of them.
 * **Play counts:** time listened and the tracks you play most (read only).
 * **Undo:** every change is saved at once, after a copy to the plugin's folder on the computer. Go back to any of the last 20 changes, or to the last one of each day for a month.
 

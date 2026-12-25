@@ -234,6 +234,40 @@ impl Desk {
         }
     }
 
+    /// The albums (or the artists) by name, each with its tracks in TAU's order: (number in the library, name, tracks).
+    pub fn groups(&self, artists: bool) -> Vec<(usize, String, Vec<usize>)> {
+        let d = &self.ix.data;
+        let artist_of =
+            |album: usize| usize::from(u16_at(d, self.ix.sections["albums"].0 + album * 20 + 8));
+        let mut all: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+        for t in 0..self.tracks() {
+            let album = usize::from(u16_at(d, self.ix.sections["tracks"].0 + t * 16 + 12));
+            let id = if artists { artist_of(album) } else { album };
+            all.entry(id).or_default().push(t);
+        }
+        let mut out: Vec<_> = all
+            .into_iter()
+            .map(|(id, tracks)| {
+                let name = if artists {
+                    self.text("artists", id * 8, 0)
+                } else {
+                    let (name, artist) = (
+                        self.text("albums", id * 20, 0),
+                        self.text("artists", artist_of(id) * 8, 0),
+                    );
+                    if artist.is_empty() {
+                        name
+                    } else {
+                        format!("{name} - {artist}")
+                    }
+                };
+                (id, name, tracks)
+            })
+            .collect();
+        out.sort_by_cached_key(|g| (g.1.to_lowercase(), g.0));
+        out
+    }
+
     /// The path under the media folder.
     pub fn file(&self, track: usize) -> Option<String> {
         let path = track_path(&self.ix, u16::try_from(track).ok()?).ok()?;

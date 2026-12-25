@@ -678,9 +678,10 @@ fn a_playlist_is_made_and_undone_inside_the_real_plugin() {
         s = pick(r, &s, step);
     }
     s = typed(r, &s, "Été | 24");
-    s = pick(r, &s, "+ Add tracks");
+    s = pick(r, &s, "Search");
     s = typed(r, &s, "beta");
     s = pick(r, &s, "+ Add all 2");
+    s = pick(r, &s, "Done");
     assert!(s.contains("Été | 24: 2 tracks"), "{s}");
     let file = r._card.path().join(USER);
     let made = fs::read(&file).unwrap();
@@ -723,6 +724,9 @@ fn full_library_times() {
     let s = time("open", r, &|r| answer(r, "Favorites and playlists"));
     let s = time("favorites", r, &|r| pick(r, &s, "Favorites"));
     let s = time("ask", r, &|r| pick(r, &s, "+ Add tracks"));
+    let a = time("albums", r, &|r| pick(r, &s, "Albums"));
+    time("an album", r, &|r| pick(r, &a, "1. "));
+    let s = pick(r, &s, "Search");
     let s = time("search", r, &|r| typed(r, &s, "mp3"));
     time("one favorite, saved", r, &|r| pick(r, &s, "1. "));
 }

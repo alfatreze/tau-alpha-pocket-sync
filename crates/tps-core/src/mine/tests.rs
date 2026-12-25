@@ -99,13 +99,9 @@ fn a_playlist_from_nothing_to_deleted_and_back() {
         "{}",
         w.said()
     );
-    assert!(w.query().starts_with("Road | trip: 0 tracks"));
-    w.pick(ADD).typed("beta");
-    assert!(
-        w.query()
-            .starts_with("2 tracks found for \"beta\". Pick one to add it to Road | trip")
-    );
-    w.pick("2. ").pick("1. ").pick(BACK);
+    w.pick(SEARCH).typed("beta");
+    assert!(w.query().contains("in Road | trip"), "{}", w.query());
+    w.pick("2. ").pick("1. ").pick(DONE);
     let keys = |w: &Walk| w.desk().lists()[1].keys.clone();
     let (a, b) = (w.desk().key(2).unwrap(), w.desk().key(3).unwrap());
     assert_eq!(keys(&w), [b, a]);
@@ -155,29 +151,83 @@ fn favorites_are_searched_toggled_and_made_a_playlist() {
     assert_eq!(w.desk().favorites(), [2, 4, 6]);
     w.pick("1. ").pick(UNFAV);
     assert_eq!(w.desk().favorites(), [4, 6]);
-    w.pick(ADD).typed("beta").pick("1. ");
+    w.pick(ADD).pick(SEARCH).typed("beta").pick("1. ");
     assert_eq!(w.desk().favorites(), [2, 4, 6]);
-    assert!(w.items()[0].starts_with("1. ★ "), "{:?}", w.items());
-    w.pick("1. ★").pick("+ Make all 2 tracks favorites");
+    assert!(w.items()[0].starts_with("1. ✓ "), "{:?}", w.items());
+    w.pick("1. ✓");
+    assert_eq!(w.desk().favorites(), [4, 6]);
+    w.pick("+ Add all 2");
     assert_eq!(w.desk().favorites(), [2, 3, 4, 6]);
     assert!(!w.items().iter().any(|i| i.starts_with("+ ")));
-    w.pick(BACK).pick(FAV_LIST);
+    w.pick(DONE).pick(FAV_LIST);
     assert!(w.query().starts_with("Favorites: 4 tracks"));
     w.pick(BACK).pick(BACK).pick(STATS);
     assert!(w.said().contains("Listened"), "{}", w.said());
 }
 
 #[test]
+fn a_new_playlist_asks_for_music_and_albums_are_ticked() {
+    let mut w = Walk::new(LIBRARY, AFTER);
+    w.pick(LISTS).pick(NEW).pick(CALL_IT);
+    assert!(
+        w.query().starts_with("Add tracks to Playlist "),
+        "{}",
+        w.query()
+    );
+    assert_eq!(w.items(), [ALBUMS, ARTISTS, FROM_FAVS, SEARCH, DONE]);
+    let count = |w: &Walk| w.lists()[1].1;
+    w.pick(ALBUMS);
+    let albums = w.items();
+    // every album can be opened, added, and left again
+    let mut total = 0;
+    for album in albums.iter().filter(|a| picked(a).is_some()) {
+        w.pick(album);
+        let n = w.items().iter().filter(|i| picked(i).is_some()).count();
+        w.pick("1. ");
+        assert!(w.items()[0].starts_with("1. ✓ "));
+        assert_eq!(count(&w), total + 1);
+        if n > 1 {
+            w.pick(&format!("+ Add the other {}", n - 1));
+        }
+        total += n;
+        assert_eq!(count(&w), total);
+        assert!(!w.items().iter().any(|i| i.starts_with("+ ")));
+        w.pick(BACK);
+        assert_eq!(w.items(), albums, "back at the albums");
+    }
+    assert_eq!(total, w.desk().tracks());
+    w.pick(BACK).pick(ARTISTS).pick("1. ").pick("1. ✓");
+    assert_eq!(count(&w), total - 1);
+    assert!(w.said().contains("Removed"), "{}", w.said());
+    w.pick(BACK)
+        .pick(BACK)
+        .pick(FROM_FAVS)
+        .pick(BACK)
+        .pick(DONE);
+    assert!(w.query().contains("Pick one to move"), "{}", w.query());
+}
+
+#[test]
+fn empty_lists_do_not_ask_to_pick_one() {
+    let mut w = Walk::new(LIBRARY, &vec![0; 131_072]);
+    w.pick(LISTS);
+    assert!(!w.query().contains("Pick"), "{}", w.query());
+    w.pick(NEW).pick(CALL_IT);
+    assert_eq!(w.items(), [ALBUMS, ARTISTS, SEARCH, DONE]);
+    w.pick(DONE);
+    assert_eq!(w.query(), "Playlist 1 is empty");
+    w.pick(BACK).pick(BACK).pick(FAVS);
+    assert_eq!(w.query(), "No favorites yet");
+}
+
+#[test]
 fn a_search_without_a_result_can_be_left() {
     let mut w = Walk::new(LIBRARY, AFTER);
-    w.pick(FAVS).pick(ADD).typed("nothing|like it");
+    w.pick(FAVS).pick(ADD).pick(SEARCH).typed("nothing|like it");
     assert_eq!(w.items(), [AGAIN, BACK]);
-    w.pick(AGAIN).typed("").pick(BACK);
-    w.pick(LISTS)
-        .pick("1. ")
-        .pick(ADD)
-        .typed("nothing")
-        .pick(BACK);
+    w.pick(AGAIN).typed("").pick(DONE).pick(BACK);
+    w.pick(LISTS).pick("1. ").pick(ADD).pick(SEARCH);
+    w.typed("nothing").pick(BACK).pick(DONE);
     assert!(w.query().starts_with("Mine: 3 tracks"));
     assert!(w.items().iter().any(|i| i.ends_with("(file missing)")));
     assert_eq!(w.user(), AFTER, "looking around writes nothing");
@@ -188,24 +238,30 @@ fn long_lists_have_pages_and_only_what_fits_is_added() {
     let mut w = Walk::new(&big(400), &vec![0; 131_072]);
     assert_eq!(w.query(), "TAU: 0 favorites, 0 playlists");
     w.pick(LISTS).pick(NEW).pick("Call it Playlist 1");
-    assert_eq!(w.lists(), [("Playlist 1".into(), 0)]);
-    w.pick(ADD).typed("mp3");
-    assert!(w.query().starts_with("400 tracks found"), "{}", w.query());
+    w.pick(SEARCH).typed("mp3");
     assert!(w.query().contains("(page 1 of 67)"), "{}", w.query());
-    assert_eq!(w.items().len(), PAGE + 5);
+    assert_eq!(w.items().len(), PAGE + 6);
     assert!(!w.items().contains(&PREV.to_string()));
     assert!(w.items().iter().all(|i| i.chars().count() <= WIDTH + 5));
     w.pick(LAST);
     assert!(w.items()[0].starts_with("397. "));
     w.pick(FIRST).pick(NEXT).pick("7. ");
-    assert!(w.items()[0].starts_with("7. "), "the page stays");
+    assert!(w.items()[0].starts_with("7. ✓ "), "the page stays");
     w.pick("+ Add the first 299, more don't fit");
     assert_eq!(w.lists()[0].1, 300);
-    assert!(w.items()[0].starts_with("295. "), "the end is shown");
+    w.pick(LAST).pick("400. ");
+    assert!(w.said().contains("full"), "{}", w.said());
+    w.pick(DONE).pick(LAST);
+    assert!(w.items()[0].starts_with("295. "));
     assert!(!w.items().contains(&NEXT.to_string()));
     w.pick(PREV).pick("289. ").pick(REMOVE);
     assert!(w.items()[0].starts_with("289. "));
-    w.pick(ADD).typed("mp3").pick("1. ").pick(BACK).pick(ADD);
+    w.pick(ADD)
+        .pick(SEARCH)
+        .typed("mp3")
+        .pick(LAST)
+        .pick("400. ");
+    w.pick(DONE).pick(ADD);
     assert!(w.said().contains("full"), "{}", w.said());
 }
 
@@ -229,6 +285,12 @@ fn a_menu_that_is_out_of_date_changes_nothing() {
         "mine|0|5|entry|0|99|",
         "mine|0|5|options|99|0|",
         "mine|0|5|hits|99|0|a",
+        "mine|0|5|hits|0|0|",
+        "mine|0|5|hits|1|0|é",
+        "mine|0|5|hits|1|0|a99",
+        "mine|0|5|hits|99|0|?a",
+        "mine|0|5|add|99|0|",
+        "mine|0|5|albums|99|9|",
         "mine|0|5|delete|99|0|",
     ] {
         for value in [
@@ -240,6 +302,8 @@ fn a_menu_that_is_out_of_date_changes_nothing() {
             "+ Add all 2",
             OPTIONS,
             ADD,
+            ALBUMS,
+            DONE,
             UP,
         ] {
             answer(w.card.path(), w.host.path(), junk, value);
