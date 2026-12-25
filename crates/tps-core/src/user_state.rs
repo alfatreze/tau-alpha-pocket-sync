@@ -473,7 +473,7 @@ impl UserFile {
 }
 
 /// Every `Saves/<platform>/<core>/tau-user.bin`: (core, path relative to the card).
-fn find(card: &Path) -> Vec<(String, String)> {
+pub fn find(card: &Path) -> Vec<(String, String)> {
     let folders = |p: &Path| -> Vec<String> {
         let mut v: Vec<String> = fs::read_dir(p)
             .into_iter()
@@ -790,5 +790,6 @@ pub fn done_lines(all: &[Synced]) -> Vec<String> {
     o
 }
 
+pub mod edit;
 #[cfg(test)]
 mod tests;

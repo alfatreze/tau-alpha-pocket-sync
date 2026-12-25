@@ -3,7 +3,7 @@
 
 use extism_pdk::*;
 use serde::Serialize;
-use tps_core::{Limits, library, report, scan, user_state};
+use tps_core::{Limits, library, mine, report, scan, user_state};
 
 #[derive(Clone, Serialize, ToBytes)]
 #[encoding(Json)]
@@ -13,7 +13,6 @@ enum PluginMessage {
         query: String,
         choices: Vec<String>,
     },
-    #[allow(dead_code)]
     Text {
         name: String,
         query: String,
@@ -48,6 +47,7 @@ use host::{open, say};
 const CARD: &str = "pocket";
 const CHECK: &str = "Check the card (read only)";
 const REBUILD: &str = "Rebuild the library (shows the plan first)";
+const MINE: &str = "Favorites and playlists";
 const WRITE: &str = "Write now";
 const SKIP: &str = "Skip those files and write";
 const CANCEL: &str = "Cancel";
@@ -59,7 +59,7 @@ fn menu(query: &str) -> PluginMessage {
     PluginMessage::Choice {
         name: "main".into(),
         query: query.into(),
-        choices: vec![CHECK.into(), REBUILD.into(), OMEGA.into()],
+        choices: vec![CHECK.into(), REBUILD.into(), MINE.into(), OMEGA.into()],
     }
 }
 
@@ -91,7 +91,15 @@ pub fn handle_response(Json(msg): Json<serde_json::Value>) -> FnResult<PluginMes
     if asked == "confirm" {
         return Ok(confirmed(value));
     }
+    let (card, backups) = (std::path::Path::new(CARD), std::path::Path::new(BACKUP));
+    if mine::is_mine(asked) {
+        return Ok(show(mine::answer(card, backups, asked, value)));
+    }
     match value {
+        MINE => {
+            say("Every change is saved at once, with a backup on this computer.");
+            Ok(show(mine::open(card, backups)))
+        }
         CHECK => {
             say("Reading the card...");
             let card = std::path::Path::new(CARD);
@@ -107,6 +115,25 @@ pub fn handle_response(Json(msg): Json<serde_json::Value>) -> FnResult<PluginMes
             Ok(menu("Anything else?"))
         }
         _ => Ok(menu("What do you want to do?")),
+    }
+}
+
+fn show(s: mine::Screen) -> PluginMessage {
+    for line in &s.say {
+        say(line);
+    }
+    match s.ask {
+        mine::Ask::Choice {
+            name,
+            query,
+            choices,
+        } => PluginMessage::Choice {
+            name,
+            query,
+            choices,
+        },
+        mine::Ask::Text { name, query } => PluginMessage::Text { name, query },
+        mine::Ask::Main => menu("Anything else?"),
     }
 }
 

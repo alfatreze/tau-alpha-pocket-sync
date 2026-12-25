@@ -3,3 +3,5 @@
 `track_key_vectors.json` is an unchanged copy of Tau Alpha's `docs/research/track_key/golden_vectors.json` (branch `rtl-0.9`, commit 79ccdbd8), the example vectors of `docs/specs/reference/TRACK_KEY.md`; `tests/track_key.rs` checks them.
 
 `lyrics/` is an unchanged copy of Tau Alpha's `docs/research/lyrics` (branch `rtl-0.9`, made by `tools/make_lyrics_examples.py` from short silent files): the music folder and the `tau-lyrics.bin` that must come out byte for byte; `src/lyrics/tests.rs` checks it.
+
+`user_state/edits/` is an unchanged copy of Tau Alpha's `docs/research/user_state/edits` (branch `rtl-0.9`, made by `tools/make_user_edit_examples.py`): thirteen edits in a row and the SHA-256 of the whole file after each; `src/user_state/edit/tests.rs` replays them.

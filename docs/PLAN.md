@@ -14,6 +14,8 @@ A plugin is a WebAssembly module (`wasm32-wasip1`, [Extism](https://extism.org))
 
 6. **Cue sheets and chapters (TAU 0.8, index version 2).** Done: Check reports them; Rebuild writes version 2 through Tau Omega 0.6.7's `tau-core` (pinned by commit) when every Tau core on the card reads it, writes a plain index otherwise, and never downgrades an existing version 2 library; output compared with `tau_library.py` on the 16 `CUE ...` test albums (same tracks, titles, times, chapters). Open: move the pin to a `tau-core-wasm-N` tag when Tau Omega makes one; a Pocket test of a plugin-written cue index; release (version bump).
 
+7. **TAU 0.9.** Built, not released, not tried in the real Pocket Sync or with a real card: favorites and statistics follow a rebuilt library, the lyrics file, and the favorites and playlists menus (`mine.rs` has the menus, `user_state/edit.rs` the edits, by section 12 of Tau Alpha's `USER_STATE_FILE_SPEC.md`). Release it before TAU 0.9.
+
 ## Not planned
 Converting or re-encoding audio (needs external tools that cannot run in a plugin): files TAU cannot play are listed and left alone, and the plugin points to Tau Omega, which converts them.
 
