@@ -6,6 +6,7 @@
 - **Lyrics (TAU 0.9).** Rebuild collects the words that are already with your music (an `.lrc` or `.txt` file next to a track, or the track's own tag) into the one file TAU's LYRICS meter reads. Nothing is downloaded. Words TAU's font cannot show are left out and counted. If no lyrics are found, a lyrics file that is already there stays.
 - **Playlist names keep up to 63 characters** (was 31).
 - **You see it work:** reading the music and making covers draw a sound wave that grows with the work, and each step gets a tick. An update reads the music once instead of three times (twice when it makes covers).
+- **Tau Omega** is described by what it does now (0.6.9: sync, convert, favorites and playlists, tags, lyrics, themes, meters, EQ, cores), once per window; and there is always another line when there is nothing to do.
 - **Fits Pocket Sync's window** (always 600 x 900, big buttons, no fixed-width font): facts are `Name: value` instead of columns, and the section rules are shorter.
 - **Check** lists every TAU core on the card, test builds included (it named only the released one) and what each keeps (favorites, tracks played, playlists). Files of cores that were removed are not mentioned.
 - **Check** no longer asks for a rebuild because of albums that have no picture a cover could be made from.

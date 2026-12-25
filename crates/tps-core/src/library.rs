@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::progress::{Progress, Step};
 use crate::rebuild::Error;
-use crate::report::{header, plural};
+use crate::report::{header, plural, praise};
 use crate::{covers, lyrics, names, rebuild, user_state};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,7 +193,7 @@ pub fn render_plan(p: &Plan) -> String {
         return o;
     }
     if p.nothing_to_do() {
-        return format!("{}\n  Nothing to do.\n", header("✓ ALL GOOD"));
+        return format!("{}\n  ♪ {}\n", header("✓ UP TO DATE"), praise());
     }
     let mut lines = rebuild::plan_lines(&p.library, p.renames.is_some());
     lines.extend(covers::plan_lines(&p.covers));

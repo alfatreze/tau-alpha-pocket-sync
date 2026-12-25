@@ -54,6 +54,15 @@ const CANCEL: &str = "Cancel";
 const BACKUP: &str = "host/tau-backups";
 const OMEGA: &str = "↗ Get Tau Omega";
 
+/// Tau Omega's part is told once per window: the button stays.
+fn omega_once() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static TOLD: AtomicBool = AtomicBool::new(false);
+    if !TOLD.swap(true, Ordering::Relaxed) {
+        say(report::omega().trim_end());
+    }
+}
+
 fn menu(query: &str) -> PluginMessage {
     PluginMessage::Choice {
         name: "main".into(),
@@ -95,7 +104,7 @@ pub fn handle_response(Json(msg): Json<serde_json::Value>) -> FnResult<PluginMes
         CHECK => {
             say("Reading the card...");
             say(&report::render(&check(card, backups)));
-            say(report::OMEGA_NUDGE);
+            omega_once();
             Ok(menu("Anything else?"))
         }
         REBUILD => Ok(rebuild_plan()),
@@ -177,7 +186,7 @@ fn confirmed(value: &str) -> PluginMessage {
         Ok(d) => {
             say(&library::render_done(&d));
             say("Eject the card before removing it.");
-            say(report::OMEGA_NUDGE);
+            omega_once();
         }
         Err(e) => say(&format!("Failed: {e}")),
     }

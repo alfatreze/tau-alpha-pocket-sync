@@ -155,7 +155,7 @@ fn a_current_library_with_every_cover_made_means_nothing_to_do() {
     );
     let p = plan(dir.path(), &host(&dir), &mut |_, _, _| {}).unwrap();
     assert!(p.nothing_to_do(), "{}", render_plan(&p));
-    assert!(render_plan(&p).contains("Nothing to do"));
+    assert!(render_plan(&p).contains("UP TO DATE"));
     let d = run(dir.path(), &mut |_, _, _| {}, false, &host(&dir)).unwrap();
     assert_eq!((d.covers_written, d.library.is_none()), (0, true));
     assert!(render_done(&d).contains("up to date"));

@@ -138,7 +138,10 @@ fn check_reports_the_card_and_nudges_to_omega() {
     assert!(log.contains("1 track (1 MP3, 0 FLAC), 1 album"), "{log}");
     assert!(log.contains("▲ No library"), "{log}");
     assert!(log.contains("▲ 1 file TAU can't play (.m4a)"), "{log}");
-    assert!(log.contains("Get Tau Omega"), "{log}");
+    assert!(log.contains("favorites and playlists"), "{log}");
+    answer(&mut run, "Check the card (read only)");
+    let log = run.log.lock().unwrap().clone();
+    assert_eq!(log.matches("TAU OMEGA").count(), 1, "told once: {log}");
 }
 
 #[test]

@@ -5,8 +5,45 @@ use crate::user_state::{self, State};
 
 pub const TAU_OMEGA_URL: &str = "https://github.com/alfatreze/Tau-Omega/releases/latest";
 
-/// One line that points to Tau Omega. Short on purpose; the plugin never blocks on it.
-pub const OMEGA_NUDGE: &str = "More (convert, tags, presets): ↗ Get Tau Omega";
+/// What Tau Omega 0.6.9 does beyond this plugin.
+pub fn omega() -> String {
+    format!(
+        "{}\n  The free desktop app for everything else:\n  \
+• Sync music and convert any format\n  \
+• Edit your Pocket's favorites and playlists\n  \
+• Fix tags, covers and lyrics\n  \
+• Make themes, meter looks and EQ presets\n  \
+• Install and update TAU and other Pocket cores\n",
+        header("↗ TAU OMEGA")
+    )
+}
+
+const PRAISE: [&str; 10] = [
+    "Not a note out of place. Go press play.",
+    "Your library is perfectly in tune.",
+    "All that's missing is your headphones.",
+    "Zero skips, zero scratches, zero to do.",
+    "The band is ready when you are.",
+    "Everything is in its groove.",
+    "Nothing to fix. Side B awaits.",
+    "Sound check passed. Lights down, volume up.",
+    "Your Pocket called. It wants to dance.",
+    "Every track is on its mark. Hit it!",
+];
+
+/// What to say when there is nothing to do: another line each time, starting anywhere.
+pub fn praise() -> &'static str {
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static START: OnceLock<usize> = OnceLock::new();
+    static SAID: AtomicUsize = AtomicUsize::new(0);
+    let start = START.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as usize % PRAISE.len())
+    });
+    PRAISE[(start + SAID.fetch_add(1, Ordering::Relaxed)) % PRAISE.len()]
+}
 
 /// A section heading as a visible rule (the log window of the hosts drops blank lines, so the spacing has to be drawn):
 /// `── CARD ──────────────────`.
@@ -214,7 +251,7 @@ pub fn render(r: &Report) -> String {
         }
     }
     if todo.is_empty() {
-        o.push_str(&format!("{}\n  Nothing to do.\n", header("✓ ALL GOOD")));
+        o.push_str(&format!("{}\n  ♪ {}\n", header("✓ ALL GOOD"), praise()));
     } else {
         o.push_str(&format!("{}\n", header("TO DO")));
         for l in &todo {
@@ -237,6 +274,15 @@ mod tests {
             ..Report::default()
         };
         render(&r)
+    }
+
+    #[test]
+    fn praise_changes_and_fits_a_row() {
+        let two = (praise(), praise());
+        assert!(PRAISE.contains(&two.0) && PRAISE.contains(&two.1));
+        for line in PRAISE.iter().copied().chain(omega().lines()) {
+            assert!(line.chars().count() <= 50, "{line}");
+        }
     }
 
     #[test]
