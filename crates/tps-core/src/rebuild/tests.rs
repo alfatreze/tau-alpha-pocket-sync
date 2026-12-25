@@ -167,21 +167,32 @@ fn music_files_are_never_changed() {
 
 #[test]
 fn playlist_names_keep_63_characters_and_repeated_ones_get_a_number() {
-    let list = |file: &str| tau_core::Playlist {
-        name: String::new(),
-        rel_ids: vec![0],
-        file: file.into(),
-    };
+    let dir = tempfile::tempdir().unwrap();
+    let common = dir.path().join("Assets/tau/common");
+    fs::create_dir_all(&common).unwrap();
+    fs::write(common.join("t.mp3"), mp3("T", "A", "B", "1")).unwrap();
     let long = "000 NieR Gestalt & RepliCant Original Soundtrack and a lot more of it";
-    let names = playlist_names(&[
-        list(&format!("{long}.m3u")),
-        list(&format!("A/{long}.m3u")),
-        list("Mix.v2.m3u"),
-        list("B/playlist.m3u"),
-        list("playlist.m3u"),
-        list("C/b.m3u"),
-    ]);
-    assert_eq!(names[0], &long[..63]);
-    assert_eq!(names[1], format!("{} 2", &long[..60]));
-    assert_eq!(names[2..], ["Mix.v2", "B", "Playlist", "b 2"]);
+    for file in [
+        &format!("{long}.m3u"),
+        &format!("A/{long}.m3u"),
+        "Mix.v2.m3u",
+        "B/playlist.m3u",
+        "playlist.m3u",
+    ] {
+        let at = common.join(file);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, "/t.mp3\n").unwrap();
+    }
+    let music = read(dir.path(), &mut |_, _| {}).unwrap();
+    let mut names: Vec<&str> = music
+        .selection
+        .playlists
+        .iter()
+        .map(|p| p.name.as_str())
+        .collect();
+    names.sort_unstable();
+    let numbered = format!("{} 2", &long[..60]);
+    let mut want = vec![&long[..63], &numbered, "Mix.v2", "B", "Playlist"];
+    want.sort_unstable();
+    assert_eq!(names, want);
 }

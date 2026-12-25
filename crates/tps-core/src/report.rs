@@ -294,7 +294,8 @@ mod tests {
     fn a_good_file_is_one_card_line() {
         let t = with(vec![("TAU", SettingsFile::Ok)]);
         assert!(t.contains("Settings: meter settings file ok"), "{t}");
-        assert!(!t.contains('!'), "{t}");
+        // A problem line starts with "! "; the closing line may well have an exclamation mark.
+        assert!(!t.lines().any(|l| l.trim_start().starts_with('!')), "{t}");
     }
 
     #[test]

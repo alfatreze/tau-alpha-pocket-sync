@@ -2252,8 +2252,8 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 
 [[package]]
 name = "tau-audio"
-version = "0.6.8"
-source = "git+https://github.com/alfatreze/Tau-Omega?rev=ad6028b206fbbdc0cb7b43bc32c0f982cedee774#ad6028b206fbbdc0cb7b43bc32c0f982cedee774"
+version = "0.6.9"
+source = "git+https://github.com/alfatreze/Tau-Omega?rev=1cb895fa2a18f099de41f49a3772ed5aa842e5e9#1cb895fa2a18f099de41f49a3772ed5aa842e5e9"
 dependencies = [
  "ebur128",
  "flacenc",
@@ -2263,8 +2263,8 @@ dependencies = [
 
 [[package]]
 name = "tau-core"
-version = "0.6.8"
-source = "git+https://github.com/alfatreze/Tau-Omega?rev=ad6028b206fbbdc0cb7b43bc32c0f982cedee774#ad6028b206fbbdc0cb7b43bc32c0f982cedee774"
+version = "0.6.9"
+source = "git+https://github.com/alfatreze/Tau-Omega?rev=1cb895fa2a18f099de41f49a3772ed5aa842e5e9#1cb895fa2a18f099de41f49a3772ed5aa842e5e9"
 dependencies = [
  "base64 0.23.1",
  "crc32fast",

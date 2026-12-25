@@ -19,4 +19,4 @@ strip = true
 
 [workspace.dependencies]
 # Omega's engine, pinned to a tag (Omega message 016/017, decision D-023): the one index builder, shared with Tau Omega.
-tau-core = { git = "https://github.com/alfatreze/Tau-Omega", rev = "ad6028b206fbbdc0cb7b43bc32c0f982cedee774" }
+tau-core = { git = "https://github.com/alfatreze/Tau-Omega", rev = "1cb895fa2a18f099de41f49a3772ed5aa842e5e9" }

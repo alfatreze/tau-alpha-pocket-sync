@@ -13,8 +13,7 @@ use std::path::{Path, PathBuf};
 use tau_core::compat::{CardIndexCapability, blockers_text, card_index_capability};
 use tau_core::name_sidecar::{BIN_NAME, JSON_NAME};
 use tau_core::{
-    ascii_text, card_name, name_sidecar, parse, root_prefix, scan_dir_plain,
-    scan_dir_with_progress, verify,
+    card_name, name_sidecar, parse, root_prefix, scan_dir_plain, scan_dir_with_progress, verify,
 };
 
 use crate::scan::MEDIA_ROOT;
@@ -191,10 +190,8 @@ fn select(root: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Selecti
     let playlists = scan
         .playlists
         .iter()
-        .zip(playlist_names(&scan.playlists))
-        .map(|(p, name)| {
+        .map(|p| {
             let mut p = p.clone();
-            p.name = name;
             p.rel_ids = p
                 .rel_ids
                 .iter()
@@ -212,33 +209,6 @@ fn select(root: &Path, progress: &mut dyn FnMut(usize, usize)) -> Result<Selecti
         unreachable,
         too_long,
     })
-}
-
-/// The names of the playlists: up to 63 characters, as titles have. `tau-core` 0.6.8 keeps 31, which cuts long names;
-/// its rule is repeated here with Tau Alpha's limits (`tau_library.py`), so a later `tau-core` gives the same names.
-fn playlist_names(playlists: &[tau_core::Playlist]) -> Vec<String> {
-    let mut used = BTreeSet::new();
-    playlists
-        .iter()
-        .map(|p| {
-            let (dir, file) = p.file.rsplit_once('/').unwrap_or(("", &p.file));
-            let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
-            let mut base = ascii_text(stem, 63);
-            if base.is_empty() || base.eq_ignore_ascii_case("playlist") {
-                base = ascii_text(dir.rsplit('/').next().unwrap_or(""), 63);
-            }
-            if base.is_empty() {
-                base = "Playlist".into();
-            }
-            let mut name = base.clone();
-            let mut n = 2;
-            while !used.insert(name.to_lowercase()) {
-                name = format!("{} {n}", base.chars().take(60).collect::<String>());
-                n += 1;
-            }
-            name
-        })
-        .collect()
 }
 
 fn current_tracks(root: &Path) -> Option<u16> {
