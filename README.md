@@ -4,7 +4,7 @@
 
 A small plugin for [Pocket Sync](https://github.com/neil-morrison44/pocket-sync) and pupdate that looks after the music side of a card used with **TAU**, the music player core for the Analogue Pocket ([Tau-Alpha](https://github.com/alfatreze/Tau-Alpha)).
 
-> **Status: first release, early.** **Check the card** only reads. **Update Library** writes the library, the name sidecar, the album covers and the lyrics in one step, only what is needed, after you confirm. See [`docs/PLAN.md`](docs/PLAN.md) for what comes next. Tested on disposable cards under the plugin host and opened in the real Pocket Sync (Check); not tried in pupdate.
+> **Status: 0.6.0, ready for TAU 0.9.** **Check the card** only reads. **Update Library** writes the library, the name sidecar, the album covers and the lyrics in one step, only what is needed, after you confirm. See [`docs/PLAN.md`](docs/PLAN.md) for what comes next. Tested on disposable cards under the plugin host, and in the real Pocket Sync with a real card (Check and one update, with the last test version); not tried in pupdate.
 
 ## What "Check the card" tells you
 * whether TAU is installed (and which version) and whether `Assets/tau/common` exists;
